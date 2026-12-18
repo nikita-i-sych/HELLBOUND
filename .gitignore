@@ -1,0 +1,11 @@
+.godot/
+.import/
+export_credentials.cfg
+*.blend[0-9]*
+*.blend@
+.env
+.env.*
+*.keystore
+*.p12
+.DS_Store
+Thumbs.db
