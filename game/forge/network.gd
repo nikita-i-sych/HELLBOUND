@@ -1,0 +1,148 @@
+extends SceneTree
+# Five real processes. The fixture controls encounter setup on the host only.
+# Clients must use the same commands and snapshots as a player in the GUI.
+var scene
+var args=OS.get_cmdline_user_args()
+var phase=0
+var started=0.
+var total=0.
+var buyer=0
+var fallen=0
+var leaving=0
+var server=false
+
+func _initialize():
+	call_deferred("start")
+
+func start():
+	scene=preload("res://main.tscn").instantiate()
+	root.add_child(scene)
+	server=args.has("server")
+	while total<18.:
+		await physics_frame
+		total+=1./60.
+		var s=scene.game.s
+		if server: host(s)
+		else: client(s)
+		if phase==99:
+			print("NET PASS ",("server" if server else "unauthorized" if args.has("invalid") else "client")," t ",total)
+			scene.shutdown()
+			return
+	print("NET FAIL ",scene.mode," step ",phase," party ",scene.game.s.party.size()," time ",scene.game.s.tm," room ",scene.game.s.room)
+	quit(1)
+
+func next():
+	phase+=1
+	started=total
+
+func host(s):
+	match phase:
+		0:
+			if s.party.size()!=4 or total<2.6: return
+			var heroes=[]
+			for p in s.party.values():
+				if p.hero in heroes: return
+				heroes.append(p.hero)
+			buyer=s.party.keys()[1]
+			fallen=s.party.keys()[2]
+			leaving=s.party.keys()[3]
+			scene.action("start")
+			next()
+		1:
+			if s.arrival or s.tm<.7: return
+			for id in [buyer,fallen,leaving]:
+				if s.party[id].stamp==0: return
+			var g=scene.game
+			var victim=s.foes.values()[0]
+			g.damage(victim,99999.)
+			for id in s.party: s.party[id].pending=1
+			s.foes.clear()
+			s.reserve.clear()
+			g.clear_room()
+			for d in 4:
+				if not g.open(g.neighbor(d)): continue
+				for id in s.party: s.party[id].p=g.slide(g.gate_pos(d))
+				g.inputs[1]={move=g.DIR[d],aim=Vector2.ZERO,mask=0}
+				g.pass_gate()
+				break
+			print("NET input and gate ",s.room," kills ",s.kills)
+			next()
+		2:
+			if s.room<=0: return
+			if total-started<.53: return
+			scene.game.enter(s.shop,-1)
+			for id in s.party:
+				var p=s.party[id]
+				p.p=scene.game.SHRINE
+				p.inv=0.
+				p.pending=0
+				p.picks=[]
+				p.gold=110
+			scene.game.hurt(s.party[fallen],99999.,-1)
+			print("NET SHOP ",s.room," fallen ",s.party[fallen].hp," buyer ",buyer)
+			next()
+		3:
+			var p=s.party[buyer]
+			if p.gold!=20 or p.forge<0 or s.party[fallen].hp<=0 or p.store: return
+			print("NET SHOP revived and equipped ",s.party[fallen].hp," gold ",p.gold)
+			next()
+		4:
+			if leaving in s.party or leaving in scene.game.inputs: return
+			print("NET dropout ",s.party.size())
+			for p in s.party.values():
+				p.inv=0.
+				scene.game.hurt(p,99999.,-1)
+			next()
+		5:
+			if not s.hub or total-started<2.: return
+			if s.party.size()!=3: return
+			scene.action("start")
+			next()
+		6:
+			if total-started>.65: phase=99
+
+func client(s):
+	if args.has("invalid"):
+		if scene.mode=="solo" and s.party.size()==1: phase=99
+		return
+	var id=scene.my_id()
+	if not id in s.party: return
+	var role=s.party.keys().find(id)
+	match phase:
+		0:
+			if not s.hub:
+				scene.pending=4
+				next()
+		1:
+			if s.hub or s.arrival or s.party[id].stamp==0: return
+			print("NET CAST ",s.party[id].hero," serial ",s.serial)
+			next()
+		2:
+			if s.room<=0 or s.kills<1: return
+			print("NET MAP ",hash(s.rooms)," with kill ",s.kills," XP ",s.party[id].xp)
+			next()
+		3:
+			if s.room!=s.shop or s.party.size()!=4 or s.party.values()[2].hp>0: return
+			if role==1:
+				if s.lock>0: return
+				scene.action("use")
+			next()
+		4:
+			if role==1 and s.party[id].store:
+				scene.action("buy",-s.party.keys()[2])
+				scene.action("buy",0)
+				scene.action("use")
+				next()
+			elif role!=1: next()
+		5:
+			if s.party.size()!=4 or s.party.values()[2].hp<=0 or s.party.values()[1].gold!=20 or s.party.values()[1].forge<0: return
+			print("NET SYNC ",s.party.values()[1].items," revive ",s.party.values()[2].hp)
+			next()
+		6:
+			if role==3:
+				if total-started>.35: phase=99
+			elif s.hub and s.party.size()==3: next()
+		7:
+			if s.hub or s.party.size()!=3 or s.party[id].gold!=0 or not s.party[id].items.is_empty(): return
+			print("NET fresh run ",s.run)
+			phase=99
