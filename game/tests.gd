@@ -1,0 +1,192 @@
+extends SceneTree
+const Run=preload("res://run.gd")
+var g=Run.new()
+var checks=0
+var failures=0
+
+func check(ok,msg):
+	checks+=1
+	if not ok:
+		push_error(msg)
+		failures+=1
+
+func _init():
+	g.rng.seed=1234
+	for i in range(1,6): g.join(i)
+	check(g.s.party.size()==4,"Party size")
+	g.command(1,"select",1)
+	check(g.s.party[1].hero==0,"Unique heroes")
+	g.start_run()
+	var s=g.s
+	for i in 240:
+		g.generate()
+		var reached=[0]
+		var j=0
+		while j<reached.size():
+			for d in Run.DIR:
+				var n=s.rooms.find(s.rooms[reached[j]]+d)
+				if n>=0 and n!=s.boss and not reached.has(n): reached.append(n)
+			j+=1
+		check(reached.size()==9 and s.shop!=s.shrine and s.shop in reached,"Locked layout")
+	for id in s.party:
+		for a in 5:
+			var p=s.party[id]
+			g.enter(0,-1)
+			p.dir=Vector2.UP
+			g.spawn(p.p+Vector2.UP,0)
+			g.cast(id,p,a,Vector2.ZERO,Vector2.ZERO)
+			check(p.cd[a]>0,"Cooldown")
+			for i in 14: g.tick(1.0/60)
+			p.hp=p.maxhp
+	var knight=s.party[1]
+	var mage=s.party[4]
+	mage.hp=0
+	knight.gold=100
+	g.enter(s.shop,0)
+	knight.p=Run.SHRINE
+	s.lock=0
+	g.command(1,"use")
+	g.command(1,"buy",-4)
+	check(mage.hp==mage.maxhp*0.6 and knight.gold==65,"Resurrection")
+	g.command(1,"buy",0)
+	g.command(1,"buy",0)
+	check(knight.gold==10 and knight.forge>=0,"One weapon")
+	g.command(1,"use")
+	knight.picks=[1,2,3]
+	var stat=knight.rate
+	g.command(1,"pick",1)
+	check(knight.rate>stat,"One choice")
+	for p in s.party.values():
+		p.maxhp=5000.0
+		p.hp=p.maxhp
+	for turn in 30:
+		g.enter(s.boss,0)
+		check(s.foes.size()==1 and s.foes.values()[0].k==5,"Boss spawn")
+		for i in 240: g.tick(1.0/60)
+		for m in s.foes.values(): g.damage(m,999999)
+		for ally in s.party.values():
+			ally.hp=ally.maxhp
+			ally.pending=0
+			ally.picks.clear()
+		for ally in s.party.values(): ally.p=Vector2.ZERO
+		s.lock=0
+		s.portal=true
+		g.tick(.016)
+		check(s.loc==1+(turn+1)%10 and s.world==1+int((turn+1)/10.0),"Next location")
+	for p in s.party.values(): p.hp=0
+	for i in 90: g.tick(0.016)
+	check(s.hub and s.run==2,"Wipe")
+	g.start_run()
+	check(s.party[1].items.is_empty() and s.party[1].gold==0 and s.party[1].lv==1,"Run reset")
+	traverse()
+	test_entry()
+	print("Assertions: ",checks," failures: ",failures)
+	quit(failures)
+
+
+func traverse():
+	check(preload("res://forge/pilot.gd").new().play(4,451),"Four players through a whole location")
+	var sim=Run.new()
+	sim.rng.seed=64
+	sim.join(1)
+	sim.join(2)
+	sim.start_run()
+	var s=sim.s
+	for kind in 6:
+		s.kinds[0]=kind
+		sim.enter(0,-1)
+		for d in 4:
+			var goal=sim.slide(sim.gate_pos(d))
+			var cell=Run.Layout.anchor(sim.nav,goal)
+			check(not sim.nav.get_point_path(Vector2i.ZERO,cell).is_empty(),"No path to door")
+	s.foes.clear()
+	s.reserve.clear()
+	sim.clear_room()
+	var exit_dir=0
+	while not sim.open(sim.neighbor(exit_dir)): exit_dir+=1
+	var gate=sim.gate_pos(exit_dir)
+	s.lock=0
+	s.party[1].p=sim.slide(gate)
+	sim.inputs[1]={move=Run.DIR[exit_dir],aim=gate,mask=0}
+	sim.tick(.016)
+	check(s.room==0,"Separated party")
+	s.party[2].p=gate-Run.DIR[exit_dir]
+	sim.command(1,"use")
+	check(s.room==0,"E must not change room")
+	sim.tick(.016)
+	check(s.room!=0,"Walk across door")
+	sim.enter(s.boss,0)
+	var boss=s.foes.values()[0]
+	boss.hp=boss.maxhp*.6
+	boss.cd=0
+	var p=s.party[1]
+	p.p=boss.p+Vector2.DOWN*2.
+	sim.inputs[1].move=Vector2.ZERO
+	sim.tick(.017)
+	check(boss.tier==2 and s.foes.has(boss.seal),"Phase two")
+	var hp=boss.hp
+	sim.damage(boss,30.)
+	sim.damage(boss,512.,p)
+	check(boss.hp==hp,"Boss protection")
+	if s.foes.has(boss.seal): sim.damage(s.foes[boss.seal],9999.,p)
+	sim.damage(boss,128.,p)
+	check(boss.hp<hp,"Break protection")
+	for i in range(16,40): sim.buff(p,i)
+	sim.cast(1,p,2,p.p,Vector2.RIGHT)
+	for t in 27: sim.tick(1./60)
+	check(s.zones.size()>=4,"Dash synergy")
+	p.hp=1.
+	p.inv=0.
+	sim.hurt(p,50.,-1)
+	check(p.hp>0 and not p.revenant,"Second wind")
+	p.rage=0.
+	p.stop=0.
+	boss.stop=0.
+	sim.damage(boss,1.,p,true,1.)
+	check(p.stop>=.04 and p.stop<=.1 and s.party[2].stop==0.,"Hitstop is local")
+	for h in 4:
+		var actor=sim.player(h)
+		var unique={}
+		for i in 21:
+			actor.pending=1
+			sim.offer(actor)
+			check(actor.picks.size()==3,"Three choices")
+			var chosen=actor.picks[0]
+			sim.buff(actor,chosen)
+			actor.picks.clear()
+			unique[chosen]=true
+		check(unique.size()>=20,"At least twenty distinct options")
+
+	var win=Run.new()
+	win.join(1)
+	win.command(1,"oath")
+	check(not win.s.oath,"Difficulty is initially locked")
+	win.start_run()
+	win.enter(win.s.boss,-1)
+	win.damage(win.s.foes.values()[0],999999)
+	win.s.lock=0
+	win.s.portal=true
+	win.s.party[1].p=Run.RETURN
+	win.s.party[1].pending=0
+	win.tick(.016)
+	check(win.s.hub and win.s.unlocked,"Cash out after a victory")
+	win.command(1,"oath")
+	check(win.s.oath,"Optional oath")
+
+func test_entry():
+	for h in 4:
+		var sim=Run.new()
+		sim.rng.seed=451
+		sim.join(1)
+		sim.command(1,"select",h)
+		sim.command(1,"start")
+		check(sim.s.arrival and sim.s.party[1].hero==h and sim.s.foes.is_empty(),"Entry hero")
+		sim.inputs[1]={aim=Vector2.UP,move=Vector2.ZERO,mask=0}
+		for t in 100: sim.tick(1.0/60)
+		check(sim.s.arrival and sim.s.tm==0.0,"No hits during lineup")
+		sim.inputs[1].mask=1
+		sim.tick(1.0/60)
+		check(not sim.s.arrival and not sim.s.foes.is_empty() and sim.s.party[1].cd[0]>0,"First attack")
+		for d in 4:
+			var gate=sim.gate_pos(d)
+			check(sim.slide(gate).distance_to(gate)<.48,"Reachable gate")

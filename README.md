@@ -1,4 +1,12 @@
-﻿# godot-game
+# Прах и Клятва
+
+Кооперативный 3D-рогалик для одного–четырёх игроков. В Godot запустите основной проект клавишей F5. Для проверки нового визуального стиля откройте [ArtBenchmark](game/benchmark/ArtBenchmark.tscn) и нажмите F6 в редакторе.
+
+- [Управление, совместная игра и тесты](game/README.md)
+- [Сцена ArtBenchmark и сборка для Windows](game/forge/ink/README.md)
+- [Исходники моделей и скрипты Blender](art/)
+
+## Работа с репозиторием
 
 Установите Git LFS и выполните «git lfs install» перед клонированием. Откройте game/project.godot в Godot 4.7.2.
 

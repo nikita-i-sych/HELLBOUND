@@ -9,3 +9,9 @@ export_credentials.cfg
 *.p12
 .DS_Store
 Thumbs.db
+
+/game/build/*
+!/game/build/.gdignore
+!/game/build/Godot-LICENSE.txt
+__pycache__/
+*.pyc
