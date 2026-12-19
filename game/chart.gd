@@ -80,7 +80,7 @@ func build(game):
 	markers.clear()
 	nearby.clear()
 	var s=game.s
-	serial=s.serial
+	serial=s.serial*2+int(s.discovered)
 	platform(Vector3.ZERO,s.kind,true,false)
 	for pos in s.rocks:
 		var base=map3(s,pos,1.05)
@@ -90,7 +90,7 @@ func build(game):
 		mesh(chart,cube,map3(s,v,.11),Vector3(2.,.12,2.),"a84d35")
 	for d in 4:
 		var n=game.neighbor(d)
-		if n<0: continue
+		if n<0 or n==s.secret and not s.discovered: continue
 		var dir=Run.DIR[d]
 		var edge=game.gate_pos(d)
 		var dest=edge+dir*(Layout.HALF[s.kinds[n]]+Vector2.ONE*3.5)
@@ -111,7 +111,7 @@ func update(game,id,yaw):
 		serial=-1
 		return
 	render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	if serial!=s.serial: build(game)
+	if serial!=s.serial*2+int(s.discovered): build(game)
 	var p=s.party[id]
 	if p.hp<=0 and game.nearest(Vector2.ZERO)!=null: p=game.nearest(Vector2.ZERO)
 	camera.rotation=Vector3(-1.04,yaw,0)

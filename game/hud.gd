@@ -22,7 +22,7 @@ var time=0.0
 var inspect=false
 var menu=false
 var connecting=false
-var ip="127.0.0.1"
+var ip=""
 
 var halo=GradientTexture2D.new()
 
@@ -158,6 +158,15 @@ func hub():
 				if s.party[id].hero==h: break
 			frame(x+11,y+12,88,29,c,"280e0af0")
 			label(x+55,y+33,("ВЫ  •  " if selected else "")+"P"+str(order),15,c,1,sans)
+		if me!=null and taken:
+			var partner=null
+			for member in s.party.values():
+				if member.hero==h: partner=member
+			var ask=partner.get("swap",-1)==me.hero
+			var waiting=me.get("swap",-1)==h
+			if ask or waiting or over:
+				frame(x+12,y+195,252,37,GOLD,"1d0f0bf5")
+				label(x+138,y+220,"Принять обмен" if ask else "Отменить запрос" if waiting else "Предложить обмен",17,GOLD,1,sans)
 		if selected:
 			border(x-3,y-3,282,388,GOLD,2)
 			diamond(x+138,y,9,GOLD)
@@ -171,24 +180,28 @@ func hub():
 		button(940,644,281,55,"Подключиться","ip")
 	elif host.mode=="server":
 		button(207,643,219,55,"Закрыть отряд","leave")
+		button(207,704,219,34,"Вставить IP","paste_address")
 		button(528,636,384,70,"НАЧАТЬ ЗАБЕГ","start",0,true)
-		label(1100,664,"Отряд   %d / 4"%s.party.size(),22,GOLD,1)
-		label(1100,691,host.address,18,IVORY,1,sans)
+		button(944,640,286,48,"Копировать приглашение","copy",0,true)
+		if host.addresses.size()>1: button(943,695,288,36,"Сеть   "+host.address+"   ›","cycle")
+		else: label(1087,718,host.address,18,IVORY,1,sans)
+		label(720,724,"В отряде   %d / 4"%s.party.size(),19,GOLD,1)
 	else:
 		button(224,644,252,55,"Покинуть отряд","leave")
 		label(745,682,"Ожидание ведущего   •   %d / 4"%s.party.size(),26,GOLD,1)
 	if host.mode=="solo":
 		label(424,792,"F6   •   Осмотреть отряд",15,MUTED,1,sans)
 		button(598,768,338,36,"F7   •   Арена мага","lab")
-	label(720,753,host.status if host.status!="" else "WASD   движение       •       Мышь   прицел       •       E   действие       •       Tab   снаряжение       •       Esc   меню",17,MUTED,1,sans)
+	label(720,763 if host.mode=="server" else 753,host.status if host.status!="" else "WASD   движение       •       Мышь   прицел       •       E   действие       •       Tab   снаряжение       •       Esc   меню",17,MUTED,1,sans)
 	if connecting:
 		targets.clear()
 		tooltip=""
 		rect(0,0,1440,810,"090306d9")
 		frame(417,254,606,280)
-		label(720,309,"IP ведущего",32,GOLD,1)
-		frame(490,344,460,55,"956b4a","0c090b")
-		label(720,381,ip+("|" if sin(time*6)>0 else ""),25,IVORY,1,sans)
+		label(720,309,"Приглашение   •   Ctrl + V",32,GOLD,1)
+		frame(434,344,572,55,"956b4a","0c090b")
+		label(720,381,ip+("|" if sin(time*6)>0 else ""),21,IVORY,1,sans)
+		if host.status!="": label(720,423,host.status,14,GOLD,1,sans)
 		button(476,439,220,53,"Назад","cancel")
 		button(741,439,220,53,"Войти","join",0,true)
 
@@ -206,11 +219,12 @@ func map():
 	for n in chart.nearby:
 		var pos=origin+chart.camera.unproject_position(chart.nearby[n])*.5
 		pos=pos.clamp(Vector2(1164,19),Vector2(1414,174))
-		if n==s.boss: label(pos.x,pos.y+6,"☠",21,"ffa688",1,sans)
+		if n==s.secret: label(pos.x,pos.y+5,"?",18,"dd80ff",1,sans)
+		elif n==s.boss: label(pos.x,pos.y+6,"☠",21,"ffa688",1,sans)
 		elif n==s.shop: label(pos.x,pos.y+5,"$",18,"ffd070",1,sans)
 		elif n==s.shrine: label(pos.x,pos.y+5,"+",18,"96fdd6",1,sans)
 	if s.arrival: return
-	label(1301,206,"Зачищено  %d / 10"%s.done.size(),16,IVORY,1,sans)
+	label(1301,206,"Зачищено  %d / 10"%game.progress(),16,IVORY,1,sans)
 	if s.waves>1 and not s.room in s.done: label(1301,228,"Волна  %d / %d"%[s.wave,s.waves],14,MUTED,1,sans)
 
 func crowding(box):
@@ -246,11 +260,12 @@ func hud():
 		label(720,27,"АРЕНА МАГА    •    "+("Мишени" if s.passive else "Бой"),18,IVORY,1)
 		label(720,53,"F5   Заново      F8   Сменить режим      F7   В хаб",13,MUTED,1,sans)
 	elif not s.arrival: label(720,27,"%s    •    %d – %02d"%[Run.WORLDS[(s.world-1)%3],s.world,s.loc],19,IVORY,1)
+	if s.arrival and not host.exhibition: label(720,663,"Двигайтесь или атакуйте, чтобы начать",21,GOLD,1)
 	if s.room==s.boss:
 		for m in s.foes.values():
 			if m.k==5:
 				bar(500,66,440,13,m.hp/m.maxhp,"b81e29")
-				label(720,57,Run.TITLES[s.loc-1]+("   •   "+["I","II","III"][m.tier-1] if s.loc==1 else ""),22,GOLD,1)
+				label(720,57,Run.TITLES[s.loc-1]+("   •   "+["I","II","III"][m.tier-1]),22,GOLD,1)
 	if me==null: return
 	var p=me
 	for radius in [17,15,12,10]:
@@ -391,13 +406,6 @@ func effects():
 						var off=m.dir.orthogonal()*side*(1.59 if m.k==5 else .96)
 						line(proj(m.p+off),proj(m.target+off),warn,3.)
 					circle(m.target,.94,warn,2.)
-	for b in s.shots:
-		if b.get("magic",false): continue
-		var a=proj(b.p,0.78)
-		draw_texture_rect(halo,Rect2(a-Vector2.ONE*24,Vector2.ONE*48),false,Color(Color(b.c),.83))
-		line(a,proj(b.p-b.v*0.045,0.78),b.c,3)
-		draw_circle(a,9 if b.enemy else 6,Color(b.c))
-		draw_circle(a,4,Color("fff9bd"))
 	for v in s.loot:
 		var a=proj(v,0.6+0.15*sin(time*4))
 		diamond(a.x,a.y,16,"1e5b3e")
@@ -429,79 +437,10 @@ func effects():
 		if z.k=="trap": diamond(proj(z.p).x,proj(z.p).y,11,GOLD)
 	for e in s.fx:
 		var f=e.life/e.total
-		var col=Color(e.c)
-		col.a=minf(1,2.4*f)
+		if e.k!="number": continue
 		var a=proj(e.p,0.83)
-		if e.k.begins_with("skill3"): continue
-		if e.k.begins_with("skill"):
-			var style=int(e.k[-1])
-			var h=int(e.k[-2])
-			var origin=proj(e.p+e.to*(.45+.16*style),1.2)
-			for i in 3+h:
-				var tilt=(i-1-h*.5)*(.18+.21*style)
-				var d=e.to.rotated(tilt)
-				var v=proj(e.p+d*(1.9-f),1.22+(1-f)*(.26+style*.33))
-				line(origin.lerp(v,.74-f*.5),v,Color(col,f*.68),1.7)
-		match e.k:
-			"link": line(a,proj(e.to,.96),Color(col,.6*f),2)
-			"spark","gore","dust","debris","critical","smash","quake":
-				var t=1.-f
-				var ground_hit=e.k in ["smash","quake"]
-				var dust=e.k=="dust"
-				var blood=e.k=="gore"
-				var crit=e.k=="critical"
-				var point=proj(e.p,.12) if ground_hit or dust else a
-				var length=(proj(e.p+Vector2.RIGHT)-proj(e.p)).length()
-				if ground_hit:
-					circle(e.p,e.r*(1-f*f*f),Color(col,f*.8),2.+3*f)
-				if crit or ground_hit or e.k=="spark":
-					var r=(154 if crit else 97)*f
-					draw_texture_rect(halo,Rect2(point-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(col,.83*f))
-				for i in (27 if ground_hit else 14):
-					var seedling=float(i*81+e.id*11)
-					var w=.5+.5*sin(seedling*7.82)
-					var d=Vector2.RIGHT.rotated(seedling*2.381)
-					var distance=(.35+.68*w)*e.r
-					if not ground_hit and not crit: d+=e.to.normalized().rotated(arena.yaw)*.45
-					var drift=d*distance*length
-					if ground_hit:
-						drift.y*=.77
-						line(point+drift*.36,point+drift*(1.-f*f),Color("361918",f),2.)
-					var x=point+drift*t*(2.-t)
-					if not crit:
-						x.y+=length*t*(t*(.9 if ground_hit else 1.36)-w*1.6)
-					if dust or ground_hit:
-						var r=length*(.19+.44*t)
-						draw_texture_rect(halo,Rect2(x-Vector2.ONE*r,Vector2.ONE*r*2),false,Color("d6a17f",f*.34))
-					if blood or e.k=="debris":
-						line(x,x-drift*.085*f,Color("700d0a" if blood and i%2 else e.c,f),2.+4.*w*f)
-					elif not dust:
-						line(x,x-drift*f*(.45 if crit else .24),Color(col,f),1.+w*1.9)
-						draw_circle(x,1.4*f,Color("fff9dd",f))
-			"number": label(a.x+(e.id%5-2)*9,a.y-58-45*(1-f),e.msg,16,e.c,1,sans)
-			"ring":
-				for i in 5: circle(e.p,e.r*(1.-f*f),Color(col,.74*f),1.+3.*f,i*TAU/5.+f*.28,1.06)
-			"burst":
-				for i in 13:
-					var v=Vector2.RIGHT.rotated(i*2.4)*e.r*(32+i*3)
-					line(a+v*(1-f),a+v*(1.25-f),col,4*f)
-			"slash":
-				var previous=Vector2.ZERO
-				for j in 33:
-					var t=j/32.0
-					var dir=Vector2.RIGHT.rotated(e.to.angle()+(-1 if e.msg=="2" else 1)*(-1.36+.7*(1-f)+t*(1.7+1.1*(1-f))))
-					var v=proj(e.p+dir*e.r*(.79+t*.18),.58+t*.31)
-					if j>0:
-						var w=sin(t*PI)*f
-						if j%3==0: draw_texture_rect(halo,Rect2(v-Vector2.ONE*22,Vector2.ONE*44),false,Color(col,w*.38))
-						line(previous,v,Color(col,.19*f),2+22*w)
-						line(previous,v,Color(col,.6*f),1+10*w)
-						line(previous,v,Color(1,.92,.79,f),1+3*w)
-					previous=v
-			"beam","bolt":
-				var end=proj(e.to,0.83) if e.k=="beam" else a+Vector2(45,-180)
-				line(a,end,col,e.r*80*f)
-				line(a,end,"fff4cc",2)
+		label(a.x+(e.id%5-2)*9,a.y-58-45*(1-f),e.msg,16,e.c,1,sans)
+	var tags=[]
 	for id in s.party:
 		var p=s.party[id]
 		if p.hp<=0: continue
@@ -515,16 +454,27 @@ func effects():
 			if p!=me and not Rect2(14,32,1412,750).has_point(a):
 				a=a.clamp(Vector2(24,62),Vector2(1410,758))
 				diamond(a.x,a.y+11,4,c)
+			for existing in tags:
+				if abs(a.x-existing.x)<28 and abs(a.y-existing.y)<19: a.y=existing.y-20
+			tags.append(a)
 			label(a.x,a.y,"P"+str(s.party.keys().find(id)+1),14,c,1,sans)
 	if me==null: return
 	if s.room in s.done:
+		var rescue=game.living()<s.party.size() and s.shop in s.done and s.room!=s.shop
+		var route=game.guide(rescue)
+		if route<0: route=game.guide()
 		for d in 4:
 			var n=game.neighbor(d)
-			if n<0: continue
+			if n<0 or n==s.secret and not s.discovered: continue
 			var gate=game.gate_pos(d)
 			var a=proj(gate-Run.DIR[d]*.84,.14).clamp(Vector2(24,61),Vector2(1416,767))
 			var dir=Run.DIR[d].rotated(arena.yaw)
 			var shade="84766d" if n in s.done else "ffd58a" if game.open(n) else "a83927"
+			if d==route:
+				shade="aaeccf" if rescue else "ffda89"
+				var caption="Лавка" if rescue else "Босс" if game.progress()>=9 else "Дальше"
+				label(a.x,a.y+28,caption,16,shade,1,sans)
+				diamond(a.x,a.y,12,"211419d9")
 			for side in [-1,1]: line(a+dir*6,a-dir*4+dir.orthogonal()*side*9,shade,3.)
 			if me.p.distance_to(gate)<1.8 and s.party.size()>1 and game.open(n):
 				label(720,617,"Соберитесь у одного прохода",16,GOLD,1)
@@ -539,39 +489,6 @@ func effects():
 		var npc=proj(Run.SHRINE,2.6)
 		label(npc.x,npc.y,"[E]   Лавка" if s.room==s.shop else "[E]   Дар странника",21,GOLD,1)
 
-func atmosphere():
-	for id in s.party:
-		if s.party[id].hero!=3 or not arena.rigs.has(id): continue
-		var rig=arena.rigs[id]
-		var point=rig.sk.global_transform*rig.sk.get_bone_global_pose(rig.bones.Grip_R)*Vector3(.089,1.401,.037)
-		var v=arena.cam.unproject_position(point)
-		draw_texture_rect(halo,Rect2(v-Vector2.ONE*36,Vector2.ONE*72),false,Color("c052f793"))
-		for j in 4:
-			var dir=Vector2.RIGHT.rotated(j*PI*.5)
-			line(v,v+dir*16,"ec96f9ad",1.3)
-		draw_circle(v,6,Color("f7c4ff"))
-		draw_circle(v,3.8,Color("170d21"))
-
-	var shades=["ff7113","55baff","ff1742"]
-	var c=Color(shades[0 if s.hub else (s.world-1)%3])
-	for torch in arena.torches:
-		var v=arena.cam.unproject_position(torch.global_position+Vector3.UP*0.41)
-		var radius=100+8*sin(time*17+v.x)
-		draw_texture_rect(halo,Rect2(v-Vector2.ONE*radius,Vector2.ONE*radius*2),false,Color(c,0.38))
-		draw_texture_rect(halo,Rect2(v-Vector2.ONE*42,Vector2.ONE*84),false,Color("ffe381a6"))
-		for i in 14:
-			var f=fmod(time*0.86+i*0.618+v.x,1.0)
-			var pt=v+Vector2(sin(i*34.7+f*7.0)*(13+f*26),-f*(75+4*i))
-			line(pt,pt+Vector2(1,3),Color(c,1-f),1.8)
-
-	if not s.arrival and not s.hub:
-		for i in 84:
-			var mote=Vector2(fposmod(i*719.64+sin(time*.61+i)*61.,1440),fposmod(i*313.71-time*(9+i%31),810))
-			if i%6==0:
-				draw_texture_rect(halo,Rect2(mote-Vector2(173,85),Vector2(345,170)),false,Color("d9b8b410"))
-			else: draw_circle(mote,.55+(i%3)*.44,Color("ffc181",.25+.22*sin(time*1.6+i)))
-	if s.hub: rect(0,0,1440,810,"08050a51")
-
 func _draw():
 	if not game: return
 	s=game.s
@@ -579,7 +496,6 @@ func _draw():
 	targets.clear()
 	tooltip=""
 	me=s.party.get(host.my_id())
-	atmosphere()
 	if s.hub: hub()
 	else:
 		if not s.arrival: effects()

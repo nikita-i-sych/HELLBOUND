@@ -5,7 +5,7 @@ func path(g):
 	if s.room==s.boss: return -1
 	var queue=[s.room]
 	var via={}
-	for at in 10:
+	for at in s.rooms.size():
 		if at>=queue.size(): break
 		var room=queue[at]
 		if not room in s.done: return via[room]
@@ -16,7 +16,7 @@ func path(g):
 				queue.append(n)
 	return -1
 
-func play(count,seed_value):
+func play(count,seed_value,whole=false):
 	var g=Run.new()
 	g.rng.seed=seed_value
 	for i in count: g.join(i+1)
@@ -28,8 +28,8 @@ func play(count,seed_value):
 	var was=-1
 	var last_move=0
 	var last_kills=0
-	for i in 72000:
-		if s.loc==2 or s.hub: break
+	for i in (720000 if whole else 72000):
+		if s.hub or (s.world>1 if whole else s.loc==2): break
 		if i%6==0:
 			if last!=s.serial or last_kills!=s.kills: last_move=i
 			last_kills=s.kills
@@ -37,6 +37,7 @@ func play(count,seed_value):
 			if last!=s.serial:
 				last=s.serial
 				history.append(str(s.kind)+"@"+str(int(s.tm)))
+				if whole and s.room==0: print("WORLD ",s.world," location ",s.loc," t ",s.tm," kills ",s.kills," alive ",g.living())
 			if s.room in s.done and was!=s.serial:
 				door=path(g)
 				was=s.serial
@@ -75,6 +76,9 @@ func play(count,seed_value):
 						if p.hp<p.maxhp and p.p.distance_to(v)<5.: move=p.p.direction_to(v)
 				g.inputs[id]={aim=aim,move=move,mask=mask}
 		g.tick(1./60)
+	if whole:
+		print("END world ",s.world," location ",s.loc," seconds ",s.tm," kills ",s.kills," alive ",g.living() if not s.hub else 0)
+		return s.world>1
 	print(count,"/",seed_value," complete=",s.loc==2," t=",int(s.tm)," kills=",s.kills," rooms=",history," pos=",s.party[1].get("p")," hp=",s.party[1].get("hp"))
 	if s.loc!=2 and not s.hub:
 		for p in s.party.values(): print("player ",p.p," door ",door," ",s.half," target ",g.inputs[s.party.find_key(p)])

@@ -37,6 +37,9 @@ func record():
 				if id>2 and d<4.2: move=p.p.direction_to(aim).rotated(1.95)
 				if d<(3. if id<=2 else 11.): mask=1
 				if id==4 and f in [17,199]: mask=8
+				if id==4 and f in [51,165]: mask=2
+				if id==3 and f==70: mask=4
+				if id==2 and f==81: mask=2
 				if id==1 and f==99: mask=8
 				if id==1 and f>152 and f<187: mask=2
 				if id==1 and f==247: mask=16

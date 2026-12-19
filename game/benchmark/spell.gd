@@ -13,6 +13,7 @@ var camera:Camera3D
 var impact:OmniLight3D
 var charge:OmniLight3D
 var target:Vector3
+var floor_y=0.
 
 func ink(index,tint,layer):
 	var mat=ShaderMaterial.new()
@@ -106,7 +107,7 @@ func render(t,tip):
 	var after=maxf(0.,dt)
 	var center=target+b.z*.42+b.y*.09
 	var ground=target
-	ground.y=.047
+	ground.y=floor_y+.047
 	charge.position=tip+b.z*.41
 	charge.light_energy=magic*3.2
 	impact.light_energy=hit*(1.-smoothstep(.028,.44,dt))*33.

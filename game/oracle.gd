@@ -60,7 +60,7 @@ func _init(body,pos):
 func step(p,dt):
 	var delta=p.p-previous
 	previous=p.p
-	var speed=minf(6.,delta.length()/maxf(dt,.001))
+	var speed=minf(6.,p.motion.length() if p.walk else delta.length()/maxf(dt,.001))
 	var moving=p.walk and p.hp>0 and speed>.2
 	var dir=p.motion.normalized()
 	var gait_new=("Step" if p.dir.dot(dir)>0 else "Reverse") if absf(p.dir.dot(dir))>.68 else ("Right" if p.dir.cross(dir)<0 else "Left")

@@ -22,12 +22,18 @@ func check_game():
 	for i in scene.arena.rigs:
 		var rig=scene.arena.rigs[i]
 		var mesh=rig.body.find_children("*","MeshInstance3D",true,false)[0]
+		assert(rig.has("motion"))
+		var tracks=rig.motion.clips
+		assert(tracks.get_animation_list().size()>=10)
+		if rig.h!=0:
+			for name in ["Dart","Focus","Blink","Well","Tempest","Step","Death"]:
+				assert(tracks.has_animation(name) and tracks.get_animation(name).get_track_count()>8)
 		assert(mesh.skin!=null and rig.sk.get_bone_count()>=15)
 		var total=0
 		for surf in mesh.mesh.get_surface_count():
 			var arr=mesh.mesh.surface_get_arrays(surf)
 			assert(arr[Mesh.ARRAY_TEX_UV].size()==arr[Mesh.ARRAY_VERTEX].size())
-			assert(mesh.get_active_material(surf).albedo_texture.get_width()==512)
+			assert(mesh.get_active_material(surf).get_shader_parameter("ink").get_width()>=512)
 			total+=arr[Mesh.ARRAY_INDEX].size()/3
 		print("HERO ",i," TRI ",total," JOINTS ",rig.sk.get_bone_count())
 		assert(total>=1500 and total<=4000)

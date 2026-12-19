@@ -44,5 +44,5 @@ void fragment(){
 		v=grain*grain*edge*(1.+.26*sin(a*12.+t*5.+r*7.));
 	}
 	ALBEDO=tint*(1.4+max(v-.65,0.)*4.);
-	ALPHA=min(1.,v);
+	ALPHA=style==1 ? min(.78,v*.68) : min(1.,v);
 }

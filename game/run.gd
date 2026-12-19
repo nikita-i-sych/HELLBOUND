@@ -35,7 +35,7 @@ var nav_cache={}
 var wipe_time=0.
 const RETURN=Vector2(0,-5.7)
 const SHRINE = Vector2(0,-1.7)
-var s = {practice=false,passive=false,rays=[],unlocked=false,oath=false,reserve=[],delay=0.,heat=0.,cycle=0,portal=false,kind=0,half=Vector2(9,9),crates=[],traps=[],wave=0,waves=1,next_wave=0.,arrival=false,hub=true,party={},foes={},shots=[],zones=[],fx=[],loot=[],rocks=[],rooms=[],done=[],room=-1,shop=-1,boss=-1,shrine=-1,loc=1,world=1,run=1,serial=0,tm=0.0,notice="",ttl=0.0,summary="",kills=0,lock=0.0}
+var s = {secret=-1,discovered=false,practice=false,passive=false,rays=[],unlocked=false,oath=false,reserve=[],delay=0.,heat=0.,cycle=0,portal=false,kind=0,half=Vector2(9,9),crates=[],traps=[],wave=0,waves=1,next_wave=0.,arrival=false,hub=true,party={},foes={},shots=[],zones=[],fx=[],loot=[],rocks=[],rooms=[],done=[],room=-1,shop=-1,boss=-1,shrine=-1,loc=1,world=1,run=1,serial=0,tm=0.0,notice="",ttl=0.0,summary="",kills=0,lock=0.0}
 var rng = RandomNumberGenerator.new()
 var inputs = {}
 var uid = 0
@@ -49,6 +49,37 @@ func join(id):
 		if available(h):
 			s.party[id] = {hero=h}
 			return
+
+func depart(id):
+	if not s.party.has(id): return
+	var role=s.party[id].hero
+	if s.hub: cancel_swaps(role)
+	s.party.erase(id)
+	inputs.erase(id)
+	for group in [s.shots,s.zones,s.rays]:
+		for item in group.duplicate():
+			if item.get("owner",0)==id and not item.get("enemy",false) and item.get("k","")!="eruption": group.erase(item)
+	if not s.hub: notice(HERO[role]+" покидает отряд")
+
+func cancel_swaps(h):
+	for p in s.party.values():
+		if p.hero==h or p.get("swap",-1)==h: p.erase("swap")
+
+func select_hero(p,h):
+	if p.hero==h or available(h):
+		cancel_swaps(p.hero)
+		p.hero=h
+		return
+	for partner in s.party.values():
+		if partner.hero!=h: continue
+		if partner.get("swap",-1)==p.hero:
+			cancel_swaps(p.hero)
+			cancel_swaps(h)
+			partner.hero=p.hero
+			p.hero=h
+		elif p.get("swap",-1)==h: p.erase("swap")
+		else: p.swap=h
+		return
 
 func available(h):
 	for p in s.party.values():
@@ -85,6 +116,7 @@ func laboratory():
 	s.practice=true
 	s.rooms=[Vector2.ZERO]
 	s.kinds=[0]
+	s.secret=-1
 	s.done=[]
 	s.waves=1
 	s.reserve.clear()
@@ -128,6 +160,12 @@ func wipe():
 	s.summary="Забег %d завершён    •    Мир %d    /    Локация %d    •    Убито %d" % [s.run,s.world,s.loc,s.kills]
 	s.run+=1
 	s.kind=0
+	s.half=Layout.HALF[0]
+	s.reserve=[]
+	s.saved={}
+	s.crates=[]
+	s.traps=[]
+	s.portal=false
 	s.hub=true
 	s.serial+=1
 	s.room=-1
@@ -158,16 +196,34 @@ func generate():
 	s.shrine=rng.randi_range(1,9)
 	while s.shrine in [s.boss,s.shop]: s.shrine=rng.randi_range(1,9)
 	s.kinds=[]
-	var order=[1,2,3,4]
-	for i in range(3,0,-1):
+	var order=[1,2,3,4,6,1+int(rng.randi()%4)]
+	for i in range(order.size()-1,0,-1):
 		var j=rng.randi_range(0,i)
 		var tmp=order[j]
 		order[j]=order[i]
 		order[i]=tmp
 	for i in 10:
 		if i==s.boss: s.kinds.append(5)
-		elif i in [0,s.shop,s.shrine]: s.kinds.append(0)
+		elif i==s.shop: s.kinds.append(7)
+		elif i in [0,s.shrine]: s.kinds.append(0)
 		else: s.kinds.append(order.pop_back() if order.size() else rng.randi_range(1,4))
+	# A secret is a dead end. It never counts towards the boss lock.
+	var branches=[]
+	for root in 10:
+		if root==s.boss: continue
+		for dir in DIR:
+			var candidate=s.rooms[root]+dir
+			if candidate in s.rooms: continue
+			var count=0
+			for axis in DIR:
+				if candidate+axis in s.rooms: count+=1
+			if count==1: branches.append(candidate)
+	s.secret=-1
+	s.discovered=false
+	if not branches.is_empty():
+		s.secret=s.rooms.size()
+		s.rooms.append(branches[rng.randi_range(0,branches.size()-1)])
+		s.kinds.append(8)
 	s.forge=rng.randi_range(0,2)
 	s.goods=[8,9,[10,11,13,14,15][rng.randi_range(0,4)],12]
 	for p in s.party.values():
@@ -179,8 +235,29 @@ func generate():
 func neighbor(i):
 	return s.rooms.find(s.rooms[s.room]+DIR[i])
 
+# First step of a shortest route through already cleared rooms.
+func guide(rescue=false):
+	if not s.room in s.done or s.room==s.boss: return -1
+	if rescue and s.room==s.shop: return -1
+	var queue=[s.room]
+	var first={}
+	var i=0
+	while i<queue.size():
+		var room=queue[i]
+		i+=1
+		for d in 4:
+			var n=s.rooms.find(s.rooms[room]+DIR[d])
+			if n<0 or n in queue or n==s.secret or not open(n): continue
+			first[n]=d if room==s.room else first[room]
+			if (n==s.shop if rescue else n not in s.done): return first[n]
+			if n in s.done: queue.append(n)
+	return -1
+
+func progress():
+	return s.done.size()-int(s.secret in s.done)
+
 func open(n):
-	return n>=0 and s.room in s.done and s.foes.is_empty() and (n!=s.boss or s.done.size()>=9)
+	return n>=0 and (n!=s.secret or s.discovered) and s.room in s.done and s.foes.is_empty() and (n!=s.boss or progress()>=9)
 
 func depth():
 	return (s.world-1)*10+s.loc-1
@@ -192,7 +269,7 @@ func enter(n,side):
 	s.layout=s.saved[n].layout if n in s.saved else rng.randi()
 	s.kind=s.kinds[n]
 	s.wave=0
-	s.waves=1 if n in [s.boss,s.shop,s.shrine] else 5+mini(5,int((s.done.size()+1)/2.))
+	s.waves=1 if n in [s.boss,s.shop,s.shrine,s.secret] else 3+mini(3,int((progress()+1)/2.))
 	s.reserve=[]
 	s.heat=2.3
 	s.cycle=0
@@ -223,7 +300,14 @@ func enter(n,side):
 		s.crates=s.saved[n].crates.duplicate()
 		s.layout=s.saved[n].layout
 		s.loot=s.saved[n].loot.duplicate()
-	if n in [s.shop,s.shrine] or n in s.done:
+	if n==s.secret and n not in s.done:
+		for p in s.party.values():
+			if p.hp<=0: continue
+			p.gold+=18
+			p.pending+=1
+			offer(p)
+		notice("Тайник   •   18 монет и дар для каждого выжившего")
+	if n in [s.shop,s.shrine,s.secret] or n in s.done:
 		clear_room()
 		return
 	if n==s.boss:
@@ -260,7 +344,7 @@ func spawn_point():
 func spawn(pos,k):
 	uid+=1
 	var scale_hp=(1.0+0.12*depth()+0.003*depth()*depth())
-	var hp=[167,122,268,114,157,9600][k]*scale_hp*(1.0+(living()-1)*(1.14 if k==5 else 0.39))
+	var hp=[138,96,196,93,126,3880][k]*scale_hp*(1.0+(living()-1)*(.79 if k==5 else .28))
 	s.foes[uid]={id=uid,state="move",rest=0.,repath=0.,way=pos,seal=0,ward=false,captain=false,salvo=2.7,tier=1,arc=0.,rupture=0.,elite=0,duration=1.,p=slide(pos),k=k,hp=hp,maxhp=hp,dir=Vector2.DOWN,cd=rng.randf_range(0.7,1.6),wind=0.0,
 		target=pos,pattern=0,stun=0.0,poison=0.0,dot=0.0,flash=0.0,anim=0.0,walk=false,phase=0,stop=0.0,kick=Vector2.ZERO,marked=0.0,source=-1}
 
@@ -377,7 +461,7 @@ func reward(m):
 		if s.room==s.boss:
 			s.unlocked=true
 			notice("Победа   •   "+PERK[RELICS[s.loc-1]][0]+"    +55 монет")
-		elif s.done.size()==9: notice("Врата босса открыты")
+		if progress()==9 and s.room!=s.boss: notice("Врата босса открыты")
 
 func damage(m,amount,p=null,proc=true,impact=0.0):
 	if m.hp<=0: return
@@ -402,7 +486,7 @@ func damage(m,amount,p=null,proc=true,impact=0.0):
 		if crit:
 			amount*=p.mult
 			if 20 in p.items: zone(s.party.find_key(p),"pull",m.p,2.75,.65)
-			if p.items.has(13): p.hp=minf(p.maxhp,p.hp+2*p.items[13])
+			if p.hp>0 and p.items.has(13): p.hp=minf(p.maxhp,p.hp+2*p.items[13])
 		if p.items.has(10):
 			m.poison=2.5
 			m.dot=4.0*p.items[10]
@@ -479,6 +563,11 @@ func hurt(p,amount,attacker):
 	fx("burst",p.p,"ff2335")
 	if p.hp<=0:
 		p.store=false
+		p.queued=-1
+		p.windup=0.
+		p.charge=0.
+		p.stop=0.
+		p.motion=Vector2.ZERO
 		notice(HERO[p.hero]+" пал  •  Воскрешение в лавке")
 
 const PRICE = [55,40,48,24]
@@ -488,7 +577,7 @@ func command(id,what,i=0):
 	var p=s.party[id]
 	if s.hub:
 		if what=="oath" and id==1 and s.unlocked: s.oath=not s.oath
-		if what=="select" and i in range(4) and available(i): p.hero=i
+		if what=="select" and i in range(4): select_hero(p,i)
 		if what=="start" and id==1:
 			start_run()
 			arrival()
@@ -509,7 +598,10 @@ func command(id,what,i=0):
 			if fallen!=null and fallen.hp<=0 and p.gold>=35:
 				p.gold-=35
 				fallen.hp=fallen.maxhp*0.6
-				fallen.p=p.p+Vector2.RIGHT
+				fallen.p=slide(p.p+Vector2.RIGHT)
+				fallen.inv=1.8
+				fallen.store=false
+				fallen.stagger=0.
 				notice(HERO[fallen.hero]+" снова в строю")
 		elif i<4 and not i in p.bought and p.gold>=PRICE[i]:
 			p.gold-=PRICE[i]
@@ -560,6 +652,9 @@ func pass_gate():
 		return
 	for d in 4:
 		var n=neighbor(d)
+		if n>=0 and n==s.secret and not s.discovered and group.any(func(id): return s.party[id].p.distance_to(gate_pos(d))<4.4):
+			s.discovered=true
+			notice("Сломанная печать   •   Тайный проход открыт")
 		if not open(n): continue
 		var crossed=false
 		var together=true
@@ -696,7 +791,7 @@ func invoke(id,p):
 func advance_rays(dt):
 	for ray in s.rays.duplicate():
 		var p=s.party.get(ray.owner)
-		if p==null:
+		if p==null or p.hp<=0:
 			s.rays.erase(ray)
 			continue
 		ray.at+=dt*68.
@@ -741,10 +836,10 @@ func contact(id,p):
 	if p.stop<=0 and s.kills==before: fx("miss",pos,c,.65,.16,dir)
 
 func step_player(id,p,dt):
-	if p.hp<=0 or p.store or not inputs.has(id):
+	if p.hp<=0 or p.store:
 		p.walk=false
 		return
-	var inp=inputs[id]
+	var inp=inputs.get(id,{move=Vector2.ZERO,aim=p.p+p.dir,mask=0})
 	var move=inp.move
 	var aim=inp.aim
 	var mask=inp.mask
@@ -892,7 +987,7 @@ func step_shots(dt):
 					hurt(p,b.dmg,b.owner)
 					b.life=0
 					break
-		elif s.party.has(b.owner):
+		elif s.party.has(b.owner) and s.party[b.owner].hp>0:
 			breakable(b.p,.2)
 			for m in s.foes.values():
 				if not m.id in b.hit and b.p.distance_to(m.p)<(1.0 if m.k==5 else 0.64):

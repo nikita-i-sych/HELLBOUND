@@ -73,7 +73,7 @@ static func finish_dash(g,id,p):
 static func on_kill(g,m,p):
 	if 18 in p.items:
 		for j in range(1,5): p.cd[j]=maxf(0,p.cd[j]-1.)
-	if 31 in p.items and p.p.distance_to(m.p)<2.56: p.hp=minf(p.maxhp,p.hp+4.)
+	if 31 in p.items and p.hp>0 and p.p.distance_to(m.p)<2.56: p.hp=minf(p.maxhp,p.hp+4.)
 	if 24 in p.items:
 		g.fx("smash",m.p,"f06031",2.4,.4)
 		for other in g.s.foes.values():

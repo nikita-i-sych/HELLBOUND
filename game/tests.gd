@@ -16,6 +16,15 @@ func _init():
 	check(g.s.party.size()==4,"Party size")
 	g.command(1,"select",1)
 	check(g.s.party[1].hero==0,"Unique heroes")
+	g.command(2,"select",0)
+	check(g.s.party[1].hero==1 and g.s.party[2].hero==0,"Consensual swap in full lobby")
+	g.command(1,"select",0)
+	g.command(2,"select",1)
+	check(g.s.party[1].hero==0 and g.s.party[2].hero==1,"Swap back")
+	g.command(1,"select",3)
+	g.depart(4)
+	check(not g.s.party[1].has("swap"),"Drop clears proposal")
+	g.join(4)
 	g.start_run()
 	var s=g.s
 	for i in 240:
@@ -27,7 +36,7 @@ func _init():
 				var n=s.rooms.find(s.rooms[reached[j]]+d)
 				if n>=0 and n!=s.boss and not reached.has(n): reached.append(n)
 			j+=1
-		check(reached.size()==9 and s.shop!=s.shrine and s.shop in reached,"Locked layout")
+		check(reached.size()==10 and s.secret in reached and s.shop!=s.shrine and s.shop in reached,"Locked layout")
 	for id in s.party:
 		for a in 5:
 			var p=s.party[id]
@@ -79,6 +88,7 @@ func _init():
 	g.start_run()
 	check(s.party[1].items.is_empty() and s.party[1].gold==0 and s.party[1].lv==1,"Run reset")
 	traverse()
+	annex()
 	test_entry()
 	print("Assertions: ",checks," failures: ",failures)
 	quit(failures)
@@ -92,13 +102,17 @@ func traverse():
 	sim.join(2)
 	sim.start_run()
 	var s=sim.s
-	for kind in 6:
-		s.kinds[0]=kind
-		sim.enter(0,-1)
-		for d in 4:
-			var goal=sim.slide(sim.gate_pos(d))
-			var cell=Run.Layout.anchor(sim.nav,goal)
-			check(not sim.nav.get_point_path(Vector2i.ZERO,cell).is_empty(),"No path to door")
+	for variant in 2:
+		for kind in Run.Layout.SHAPES.size():
+			s.kinds[0]=kind
+			sim.enter(0,-1)
+			var probe={kind=kind,layout=variant,rocks=[]}
+			Run.Layout.populate(probe)
+			var grid=Run.Layout.grid(probe)
+			for d in 4:
+				var goal=sim.slide(sim.gate_pos(d))
+				var cell=Run.Layout.anchor(grid,goal)
+				check(not grid.get_point_path(Vector2i.ZERO,cell).is_empty(),"No path to door %s,%s,%s"%[kind,variant,d])
 	s.foes.clear()
 	s.reserve.clear()
 	sim.clear_room()
@@ -190,3 +204,32 @@ func test_entry():
 		for d in 4:
 			var gate=sim.gate_pos(d)
 			check(sim.slide(gate).distance_to(gate)<.48,"Reachable gate")
+
+
+func annex():
+	var sim=Run.new()
+	sim.join(1)
+	sim.rng.seed=6659
+	sim.start_run()
+	var s=sim.s
+	for d in 4:
+		var root_id=s.rooms.find(s.rooms[s.secret]-Run.DIR[d])
+		if root_id<0: continue
+		sim.enter(root_id,-1)
+		s.foes.clear()
+		s.reserve.clear()
+		sim.clear_room()
+		check(not sim.open(s.secret),"Secret hidden from a distance")
+		s.lock=0
+		var p=s.party[1]
+		p.p=sim.slide(sim.gate_pos(d))
+		sim.inputs[1]={move=Run.DIR[d],mask=0,aim=p.p}
+		sim.pass_gate()
+		check(s.room==s.secret and p.gold==18 and p.picks.size()==3,"Enter annex by walking")
+		check(sim.progress()==1 and not sim.open(s.boss),"Annex never skips boss lock")
+		sim.command(1,"pick",0)
+		sim.enter(root_id,-1)
+		sim.enter(s.secret,-1)
+		check(p.gold==18 and p.picks.is_empty(),"No infinite secret loot")
+		return
+	check(false,"Missing secret entrance")

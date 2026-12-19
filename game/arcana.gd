@@ -176,13 +176,16 @@ func phantom(key,id,at,f):
 	alive[key]=true
 	if not nodes.has(key):
 		var actor=arena.rigs[id]
-		var ghost=arena.actor(self,3)
+		var body=arena.SKINS[3].instantiate()
+		var ghost={body=body,node=body,sk=body.find_children("*","Skeleton3D",true,false)[0]}
+		body.scale=actor.body.scale
 		var material=ShaderMaterial.new()
 		material.shader=preload("res://art/afterimage.gdshader")
 		for obj in ghost.body.find_children("*","MeshInstance3D",true,false):
+			obj.material_overlay=null
 			obj.material_override=material
 			obj.cast_shadow=0
-		for obj in ghost.body.find_children("*","OmniLight3D",true,false): obj.visible=false
+		add_child(body)
 		for i in ghost.sk.get_bone_count():
 			var pose=actor.sk.get_bone_pose(i) if not ghosts.has(id) else ghosts[id][i]
 			ghost.sk.set_bone_pose(i,pose)
@@ -193,7 +196,7 @@ func phantom(key,id,at,f):
 	nodes[key].get_meta("material").set_shader_parameter("progress",1.-f)
 
 func staff(id,p,rig,dt):
-	var at=rig.sk.global_transform*rig.sk.get_bone_global_pose(rig.bones.Grip_R)*Vector3(.089,1.401,.037)
+	var at=rig.sk.global_transform*rig.sk.get_bone_global_pose(rig.bones.Grip_R)*rig.socket
 	tips[id]=at
 	var key="staff"+str(id)
 	if not trails.has(key): trails[key]=[]
@@ -254,12 +257,13 @@ func vortex(z):
 		var k=key+":"+str(j)
 		alive[k]=true
 		if not nodes.has(k):
-			var stone=arena.cone(self,spot,Vector3.ONE,arena.mineral,.46,1.,5)
+			var stone=arena.module("crag",spot)
+			stone.reparent(self)
 			nodes[k]=stone
 		var rock=nodes[k]
 		rock.position=spot
 		rock.rotation=Vector3(a*2.,j,a)
-		rock.scale=Vector3(.14,.28,.18)*maxf(.004,power)*(.57+.36*sin(j*6.92))
+		rock.scale=Vector3(.032,.067,.041)*maxf(.004,power)*(.57+.36*sin(j*6.92))
 		if j%3==0:
 			var ribbon=[]
 			for i in 16:
@@ -407,7 +411,7 @@ func tick(s,dt):
 			nodes.erase(k)
 			trails.erase(k)
 	if vertices: strokes.surface_end()
-	film.set_shader_parameter("lenses",lens.size())
+	film.set_shader_parameter("lenses",mini(lens.size(),6))
 	if lens.size():
 		lens.resize(6)
 		film.set_shader_parameter("distort",lens)

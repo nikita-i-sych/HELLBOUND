@@ -5,13 +5,22 @@ uniform vec4 dye : source_color = vec4(1.);
 uniform float metal=0.;
 uniform float fire=0.;
 uniform float ground=0.;
+uniform int paving=0;
 uniform float intensity=1.;
 varying vec3 world;
 
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
  if(!FRONT_FACING){NORMAL=-NORMAL;}
- vec3 paint=texture(ink,UV).rgb*dye.rgb*intensity;
+ vec2 stone_uv=UV;
+ if(paving>0){
+   // Fold just the flagstone quadrants, preserving the original brush scale.
+   vec2 slabs=abs(fract(UV*1.42+.5)-.5)*.81;
+   if(paving==1) stone_uv=vec2(slabs.x,UV.y);
+   if(paving==2) stone_uv=slabs;
+   if(paving==3) stone_uv=vec2(UV.x,slabs.y);
+ }
+ vec3 paint=texture(ink,stone_uv).rgb*dye.rgb*intensity;
  float pool=1.-smoothstep(3.,12.,length(world.xz-vec2(-.5,0.)));
  vec3 bounce=vec3(0.);
  if(ground>.5){

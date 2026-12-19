@@ -9,7 +9,7 @@ static func plan(g):
 	var ranged=0
 	for p in s.party.values():
 		if p.hp>0 and p.hero>=2: ranged+=1
-	var tier=mini(9,cleared+g.depth()+int(s.wave/2.))
+	var tier=mini(9,cleared+g.depth()+int(s.wave/2.)+mini(3,int((s.run-1)/2.)))
 	var budget=(11 if s.oath else 8)+mini(tier,8)+4*(live-1)+s.wave
 	var units=[]
 	var recipe=[[0,1,0],[3,0,1],[2,1,0],[4,0,3],[2,4,0],[3,1,3],[4,2,1]]
@@ -27,7 +27,7 @@ static func plan(g):
 		budget-=COST[k]
 		units.append(k)
 	if s.wave==s.waves:
-		units[0]=[2,3,1,4,0][s.kind]
+		units[0]=[2,3,1,4,0,2,3,0,1][s.kind]
 		units.append(0)
 	s.reserve=units.slice(ceili(units.size()*.58)) if units.size()>3 else []
 	s.delay=4.8+.65*live
@@ -43,7 +43,7 @@ static func deploy(g,units,tier,cleared,finale=false):
 		if finale and i==0:
 			m.captain=true
 			m.elite=2
-			m.maxhp=(865+cleared*47)*(1.+(g.living()-1)*.92)*(1.+g.depth()*.13)
+			m.maxhp=(448+cleared*31)*(1.+(g.living()-1)*.62)*(1.+g.depth()*.13)
 			m.hp=m.maxhp
 		elif i==0 and (s.oath or tier>=3 and (s.wave+cleared)%2==0):
 			m.elite=1+(tier+s.wave)%2
@@ -126,7 +126,7 @@ static func windup(g,m,p,reach):
 						m.seal=g.uid
 						var priest=s.foes[g.uid]
 						priest.ward=true
-						priest.maxhp=570.*(1.+(g.living()-1)*.84)
+						priest.maxhp=305.*(1.+(g.living()-1)*.51)
 						priest.hp=priest.maxhp
 						g.notice("Разбейте печать  •  Убейте связанного жреца")
 				g.fx("quake",m.p,"ed4924",4.,.7)
@@ -134,7 +134,7 @@ static func windup(g,m,p,reach):
 			if m.pattern==0 and m.p.distance_to(p.p)>reach: m.pattern=3
 			if tier==3 and m.pattern==2:
 				for i in 6: g.zone(m.id,"eruption",g.limit(m.p+Vector2.RIGHT.rotated(TAU*i/6.)*4.4),1.6,1.8)
-		else: legacy(g,m,p)
+		else: signature(g,m,p)
 	if m.pattern==3:
 		m.target=m.p
 		for j in 35:
@@ -150,8 +150,17 @@ static func windup(g,m,p,reach):
 	m.wind=[.54,.66,.92,.62,.86,1.04][k]-.08*(m.tier-1)
 	m.duration=m.wind
 
-static func legacy(g,m,p):
+static func signature(g,m,p):
 	var s=g.s
+	var tier=1+int(m.hp<=m.maxhp*.61)+int(m.hp<=m.maxhp*.28)
+	if tier>m.tier:
+		m.tier=tier
+		g.fx("quake",m.p,"ef5723",3.3,.61)
+		# Rotate the safe lanes between phases.
+		for i in 3+tier:
+			var center=m.p+Vector2.RIGHT.rotated(TAU*(i+.33*s.loc)/(3+tier))*4.1
+			if g.Layout.inside(s.kind,center): g.zone(m.id,"eruption",center,1.43,1.44)
+
 	m.pattern=0 if m.p.distance_to(p.p)<2.5 and m.phase%2==0 else 1+(m.phase+s.loc)%3
 	match s.loc:
 		2: m.pattern=2 if m.phase%2 else 1
@@ -163,7 +172,7 @@ static func legacy(g,m,p):
 				if ally.hp>0: g.zone(m.id,"eruption",ally.p,1.8,1.15)
 		6:
 			if m.phase%2: m.pattern=3
-			m.hp=minf(m.maxhp,m.hp+m.maxhp*.015)
+			m.hp=minf(m.maxhp,m.hp+minf(62.,m.maxhp*.012)) if m.phase%3==0 else m.hp
 		7:
 			for i in 4: g.zone(m.id,"eruption",g.limit(m.p+m.dir*(1.9+i*2.15)),1.28,1.1)
 		10:
@@ -176,7 +185,7 @@ static func resolve(g,m,reach):
 	m.anim=.32
 	m.state="rest"
 	m.rest=[.48,.29,.88,.62,.53,.78][k]
-	m.cd=[1.32,2.24,2.1,1.95,3.8,1.43][k]/(1.+.13*(m.tier-1)+.24*int(m.elite==1))
+	m.cd=[1.32,2.24,2.1,1.95,3.8,1.43][k]/(1.+.017*mini(g.s.run-1,10)+.13*(m.tier-1)+.24*int(m.elite==1))
 	match m.pattern:
 		0:
 			for ally in g.s.party.values():
@@ -188,6 +197,15 @@ static func resolve(g,m,reach):
 				var turn=(i-(count-1)*.5)*.212 if m.pattern==1 else i*TAU/count
 				g.shoot(m.id,m.p,m.dir.rotated(turn),7.6 if m.pattern==1 else 5.2,amount*.79,"ff5626",false,true)
 		3: m.state="rush"
+	if k==4 and not m.ward:
+		# Support one wounded non-boss per incantation. The tether reveals the priest.
+		var ally=null
+		for other in g.s.foes.values():
+			if other.k in [4,5] or other.hp>=other.maxhp or other.p.distance_to(m.p)>5.8: continue
+			if ally==null or other.hp/other.maxhp<ally.hp/ally.maxhp: ally=other
+		if ally:
+			ally.hp=minf(ally.maxhp,ally.hp+minf(28.,ally.maxhp*.13))
+			g.fx("link",m.p,"96ff82",1.,.51,ally.p)
 	if m.elite==2: g.zone(m.id,"eruption",m.p,2.43,1.12)
 
 static func act(g,m,dt):

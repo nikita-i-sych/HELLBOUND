@@ -43,7 +43,7 @@ func record():
 		for j in 2: g.tick(1./60)
 		await RenderingServer.frame_post_draw
 		var rig=main.arena.rigs[1]
-		var w=rig.sk.global_transform*rig.sk.get_bone_global_pose(rig.bones.Grip_R)*Vector3(.089,1.401,.037)
+		var w=rig.sk.global_transform*rig.sk.get_bone_global_pose(rig.bones.Grip_R)*rig.socket
 		if f<136 and (mask or f%6==0): print(f," ",rig.motion.current," tip ",(w-rig.node.position).snapped(Vector3.ONE*.01))
 		if f in [14,21,72,78,99,128,175,226,278,304,352,413]:
 			root.get_texture().get_image().save_png("res://build/review/mage%03d.png"%f)
