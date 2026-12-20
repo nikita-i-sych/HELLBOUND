@@ -37,14 +37,22 @@ func play(count,seed_value,whole=false):
 			if last!=s.serial:
 				last=s.serial
 				history.append(str(s.kind)+"@"+str(int(s.tm)))
+				if s.room==s.boss: print("BOSS hp ",s.party.values().map(func(p): return int(p.hp)))
 				if whole and s.room==0: print("WORLD ",s.world," location ",s.loc," t ",s.tm," kills ",s.kills," alive ",g.living())
 			if s.room in s.done and was!=s.serial:
+				last_move=i
 				door=path(g)
 				was=s.serial
 			for id in s.party:
 				var p=s.party[id]
 				if p.hp<=0: continue
-				if not p.picks.is_empty(): g.command(id,"pick",0)
+				if not p.picks.is_empty():
+					var index=0
+					for priority in [22,13,31,40,18,24,16,27,19,10,7,3,1]:
+						if priority in p.picks:
+							index=p.picks.find(priority)
+							break
+					g.command(id,"pick",index)
 				var target=null
 				var move=Vector2.ZERO
 				var aim=Vector2.ZERO
@@ -60,20 +68,43 @@ func play(count,seed_value,whole=false):
 					var d=p.p.distance_to(aim)
 					move=g.Director.route(g,walker,aim)
 					if d<(2.1 if id<=2 else 5.2): move=Vector2.ZERO
+					if id>2 and d<4.2: move=p.p.direction_to(aim).rotated(2.18)
 					if d<(3. if id<=2 else 9.): mask=25 if id==1 else 27
 					if id==1 and d<4.2 and p.cd[3]<=0: mask=8
 					if id==1 and d>4.5 and p.cd[2]<=0: mask=4
 					if target.wind>0 and target.wind<.24 and d<3.6 and p.cd[2]<=0:
-						move=p.p.direction_to(aim)
+						move=p.p.direction_to(aim).rotated(1.84) if id!=1 else p.p.direction_to(aim)
 						mask=4
 					if id==1 and d<3.1 and p.cd[1]<=0 and p.charge<.78 and p.cd[3]>.3: mask=2
+					for item in s.loot:
+						if item[1]==1 and p.hp<p.maxhp*.79 and p.p.distance_to(item[2])<7.:
+							move=g.Director.route(g,walker,item[2])
+							break
 				elif s.room in s.done:
 					if door>=0: aim=g.gate_pos(door)
 					elif not s.portal: aim=Vector2(0,4)
+					if s.room==s.shrine and not p.blessed:
+						aim=g.SHRINE
+						if p.p.distance_to(aim)<2.4: g.command(id,"use")
+					if s.room==s.shop and i-last_move<180:
+						aim=g.SHRINE
+						if p.p.distance_to(aim)<2.4 and not p.store: g.command(id,"use")
+						if p.store:
+							for fallen in s.party:
+								if s.party[fallen].hp<=0: g.command(id,"buy",-fallen)
+							for idx in [3,0,1,2]: g.command(id,"buy",idx)
+							g.command(id,"use")
+					if s.room!=s.boss and i-last_move<150:
+						var near=9.
+						for item in s.loot:
+							var dist=item[2].distance_to(p.p)
+							if dist<near and (item[1]==0 or p.hp<p.maxhp):
+								aim=item[2]
+								near=dist
 					move=g.Director.route(g,walker,aim)
 				else:
 					for v in s.loot:
-						if p.hp<p.maxhp and p.p.distance_to(v)<5.: move=p.p.direction_to(v)
+						if v[1]==1 and p.hp<p.maxhp and p.p.distance_to(v[2])<5.: move=p.p.direction_to(v[2])
 				g.inputs[id]={aim=aim,move=move,mask=mask}
 		g.tick(1./60)
 	if whole:

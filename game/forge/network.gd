@@ -10,6 +10,9 @@ var buyer=0
 var fallen=0
 var leaving=0
 var server=false
+var asked=false
+var countdown=false
+var chosen=false
 
 func _initialize():
 	call_deferred("start")
@@ -39,6 +42,9 @@ func host(s):
 	match phase:
 		0:
 			if s.party.size()!=4 or total<2.6: return
+			if s.party[2].hero!=2 or s.party[3].hero!=1: return
+			for guest in [2,3,4]:
+				if s.party[guest].p.rotated(PI/4).y>=2.1: return
 			var heroes=[]
 			for p in s.party.values():
 				if p.hero in heroes: return
@@ -46,7 +52,9 @@ func host(s):
 			buyer=s.party.keys()[1]
 			fallen=s.party.keys()[2]
 			leaving=s.party.keys()[3]
-			scene.action("start")
+			print("NET HUB moved and swapped")
+			s.party[1].p=scene.game.PORTAL.rotated(-PI/4)
+			scene.action("use")
 			next()
 		1:
 			if s.arrival or s.tm<.7: return
@@ -54,8 +62,8 @@ func host(s):
 				if s.party[id].stamp==0: return
 			var g=scene.game
 			var victim=s.foes.values()[0]
-			g.damage(victim,99999.)
-			for id in s.party: s.party[id].pending=1
+			g.damage(victim,99999.,s.party[buyer])
+			for id in s.party: s.party[id].pending=2
 			s.foes.clear()
 			s.reserve.clear()
 			g.clear_room()
@@ -69,7 +77,9 @@ func host(s):
 			next()
 		2:
 			if s.room<=0: return
-			if total-started<.53: return
+			if total-started<.53 or s.party[buyer].items.size()!=1 or s.party[buyer].picks.size()!=3: return
+			print("NET REWARD kills ",s.party[buyer].stats.kills," XP ",s.party[buyer].xp," gifts ",s.party[buyer].items.size())
+			if s.party[buyer].xp<=0 or s.party[buyer].stats.kills!=1: return
 			scene.game.enter(s.shop,-1)
 			for id in s.party:
 				var p=s.party[id]
@@ -106,11 +116,22 @@ func client(s):
 		if scene.mode=="solo" and s.party.size()==1: phase=99
 		return
 	var id=scene.my_id()
+	if phase==6 and scene.mode=="solo":
+		phase=99
+		return
 	if not id in s.party: return
 	var role=s.party.keys().find(id)
 	match phase:
 		0:
-			if not s.hub:
+			if s.hub:
+				if s.launch>0: countdown=true
+				scene.set_meta("test_move",Vector2.UP.rotated(-PI/4) if s.party[id].p.rotated(PI/4).y>1.82 else Vector2.ZERO)
+				if s.party.size()==4 and not asked and id in [2,3]:
+					if id==2 or s.party[2].get("swap",-1)==2:
+						scene.action("select",2 if id==2 else 1)
+						asked=true
+			elif countdown:
+				scene.set_meta("test_move",Vector2.ZERO)
 				scene.pending=4
 				next()
 		1:
@@ -119,6 +140,13 @@ func client(s):
 			next()
 		2:
 			if s.room<=0 or s.kills<1: return
+			var first=s.party[2]
+			if first.stats.kills!=1 or first.xp<=0: return
+			if id==2 and not chosen and first.picks.size()==3:
+				chosen=true
+				scene.choose.rpc_id(1,0,first.pick_serial)
+				scene.choose.rpc_id(1,0,first.pick_serial)
+			if first.items.size()!=1 or first.picks.size()!=3: return
 			print("NET MAP ",hash(s.rooms)," with kill ",s.kills," XP ",s.party[id].xp)
 			next()
 		3:
@@ -140,7 +168,7 @@ func client(s):
 			next()
 		6:
 			if role==3:
-				if total-started>.35: phase=99
+				if total-started>.35 and not scene.leaving: scene.action("leave")
 			elif s.hub and s.party.size()==3: next()
 		7:
 			if s.hub or s.party.size()!=3 or s.party[id].gold!=0 or not s.party[id].items.is_empty(): return

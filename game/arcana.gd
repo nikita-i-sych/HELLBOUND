@@ -176,18 +176,19 @@ func phantom(key,id,at,f):
 	alive[key]=true
 	if not nodes.has(key):
 		var actor=arena.rigs[id]
-		var body=arena.SKINS[3].instantiate()
+		var body=arena.SKINS[actor.h].instantiate()
 		var ghost={body=body,node=body,sk=body.find_children("*","Skeleton3D",true,false)[0]}
 		body.scale=actor.body.scale
 		var material=ShaderMaterial.new()
 		material.shader=preload("res://art/afterimage.gdshader")
+		if actor.h!=3: material.set_shader_parameter("tint",Color("ee6b32"))
 		for obj in ghost.body.find_children("*","MeshInstance3D",true,false):
 			obj.material_overlay=null
 			obj.material_override=material
 			obj.cast_shadow=0
 		add_child(body)
 		for i in ghost.sk.get_bone_count():
-			var pose=actor.sk.get_bone_pose(i) if not ghosts.has(id) else ghosts[id][i]
+			var pose=actor.sk.get_bone_pose(i) if actor.h!=3 or not ghosts.has(id) else ghosts[id][i]
 			ghost.sk.set_bone_pose(i,pose)
 		ghost.node.rotation=actor.node.rotation
 		ghost.node.position=at
@@ -366,12 +367,14 @@ func event(e,first):
 		"thunder":
 			if first: shards(ground(e.p,3.67),46,4.,1.2,5.)
 
+var echoes={}
 func tick(s,dt):
 	time+=dt
 	if previous!=s.serial:
 		previous=s.serial
 		viewed.clear()
 		ghosts.clear()
+		echoes.clear()
 		trails.clear()
 		origins.clear()
 		scars.clear()
@@ -387,7 +390,16 @@ func tick(s,dt):
 	if not s.hub and not s.arrival:
 		for id in s.party:
 			var p=s.party[id]
-			if p.hero==3 and arena.rigs.has(id): staff(id,p,arena.rigs[id],dt)
+			if not arena.rigs.has(id): continue
+			var actor=arena.rigs[id]
+			if p.hero==3: staff(id,p,actor,dt)
+			elif actor.cadence.echo:
+				echoes["smear"+str(id)+"/"+str(p.stamp)]=[id,actor.node.position,.16]
+		for key in echoes.keys():
+			var echo=echoes[key]
+			echo[2]-=dt
+			if echo[2]<=0: echoes.erase(key)
+			else: phantom(key,echo[0],echo[1],echo[2]*4.)
 		for b in s.shots:
 			if b.get("magic",false):
 				missile(b)

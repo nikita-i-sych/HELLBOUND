@@ -15,6 +15,8 @@ void fragment(){
  float rim=smoothstep(.71,.74,silhouette+.14*dot(NORMAL,light_side))*smoothstep(-.05,.48,dot(NORMAL,light_side));
  ALBEDO=mix(paint,vec3(.002,.0005,.001),scorch);
  EMISSION=paint*vec3(.23,.18,.35)+edge*rim*(.115+.54*metal);
+ float cold=smoothstep(.65,.72,silhouette)*smoothstep(.15,.55,dot(NORMAL,normalize(vec3(.79,.33,.13))));
+ EMISSION+=vec3(.073,.123,.27)*cold*(.68+metal);
  EMISSION=mix(EMISSION,vec3(.021,.002,.001)+vec3(1.,.092,.003)*step(.76,silhouette),scorch);
  if(sorcerer && UV.x>.75 && UV.y<.25){
    EMISSION+=vec3(2.5,1.1,.22)*paint;

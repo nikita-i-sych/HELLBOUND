@@ -13,6 +13,7 @@ func record():
 	for id in [2,3,4]: g.join(id)
 	g.start_run()
 	var s=g.s
+	main.arena.cursor_enabled=true
 	if OS.get_cmdline_user_args().has("bridge"):
 		s.kinds[0]=2
 		g.enter(0,-1)
@@ -49,6 +50,7 @@ func record():
 				if id==3 and f==140: mask=16
 				if id==4 and f==288: mask=16
 			g.inputs[id]={move=move,aim=aim,mask=mask}
+			if id==1: main.arena.cursor_point=g.limit(aim)
 		for j in 2: g.tick(1.0/60)
 		await RenderingServer.frame_post_draw
 		if f in [31,47,63,82,113,225,276]:

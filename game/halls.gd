@@ -102,6 +102,7 @@ func chamber(s,gameplay):
 	perimeter(s,gameplay)
 	var lobby=s.hub or s.arrival
 	var columns=[Vector2(-6,2),Vector2(2,-6),Vector2(-6,-6),Vector2(6,6)] if lobby else s.rocks
+	if s.hub: columns=[Vector2(-7,4),Vector2(4,-7),Vector2(-6,-1),Vector2(-1,-6)]
 	for v in columns:
 		var p=at(s.kind,v)
 		var group=pivot(room,p)

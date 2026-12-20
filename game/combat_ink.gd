@@ -43,13 +43,14 @@ func tick(s,dt,tips):
 		for plane in planes.values(): plane.queue_free()
 		planes.clear()
 	for b in s.shots:
+		if b.delay>0: continue
 		var mag=b.get("magic",false)
 		var d=b.v.normalized()
 		var p=arena.xyz(b.p,1.14 if mag else .78)
 		var angle=-(camera.unproject_position(arena.xyz(b.p+d,p.y-arena.xyz(b.p).y))-camera.unproject_position(p)).angle()
-		var hue=AETHER if mag else Vector3(3.9,.26,.23) if b.enemy else Vector3(3.9,1.46,.41)
-		mark(b.id,5,hue,p-Vector3(d.x,0.,d.y)*.56,1.83,.56 if mag or b.enemy else .23,angle,1.)
-		mark(b.id,4,hue,p,.68 if b.enemy else .41,.63,angle,.98)
+		var hue=AETHER if mag else [Vector3(3.9,.26,.23),Vector3(3.5,.18,1.3),Vector3(4.,.76,.08),Vector3(1.,.51,4.),Vector3(3.6,.24,.63),Vector3(1.7,3.8,.51)][b.style] if b.enemy else Vector3(3.9,1.46,.41)
+		mark(b.id,5,hue,p-Vector3(d.x,0.,d.y)*.56,1.83,.83 if b.enemy else (.56 if mag else .23),angle,1.)
+		mark(b.id,4,hue,p,.99 if b.enemy else .41,.94 if b.enemy else .63,angle,.98)
 	for e in s.fx:
 		var f=e.life/e.total
 		var t=1.-f
@@ -59,6 +60,10 @@ func tick(s,dt,tips):
 		var show=minf(1.,f*2.7)
 		var spin=e.id*1.135+t*.37
 		match e.k:
+			"spawn","pickup":
+				var tint=Vector3(2.7,.34,.12) if e.k=="spawn" else Vector3(1.7,2.,.56)
+				mark(e.id,3,tint,floor_pos,e.r*2.,e.r*2.,spin,show*.8,t,true)
+				mark(e.id,5,tint,pos+Vector3.UP*(t-.35),2.3*e.r,.91*e.r,PI*.5,show*.83,t)
 			"lance":
 				if e.id==last_lance: continue
 				last_lance=e.id

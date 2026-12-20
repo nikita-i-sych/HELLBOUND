@@ -169,6 +169,20 @@ def infernal(kind):
                 shaft('Grip_R',ash,(.56,.25,1.97),(.56+k*.143,.25,2.314),.056,.012)
             loft("Grip_R",ember,[(2.054,.56,.25,.034,.051),(2.21,.56,.25,.087,.078),(2.343,.56,.25,.005,.009)],6)
         cloth(P,hide,[(.59,0,.235,.215,-.112),(.88,0,.22,.186,-.059),(1.123,0,.186,.126,-.035)],13,.201)
+    # Priest halo and the regent's fractured crown read from above.
+    if occult or kind==5:
+        r=.51 if occult else .625
+        def crescent(a):
+            return (r*sin(a),-.28-.14*cos(a),1.966+r*cos(a))
+        for j in range(-8,8):
+            if j in (-5,4): continue
+            shaft(B,bronze,crescent(j*.245),crescent((j+1)*.245),.031,.033,6)
+        for j in (-6,-3,0,3,6):
+            x,y,z=crescent(j*.245)
+            shaft(B,ember,(x,y,z),(x*1.25,y-.06,z+.173),.062,.003,5)
+    elif kind==0:
+        for j in range(4):
+            shaft(B,ivory,(0,-.142,1.35+.102*j),(.045,-.345,1.46+.129*j),.063,.002,5)
     # Bone mask, tusks, articulated mandible and back-swept horns
     loft(H,ash if armored else linen,[(1.782,0,.156,.064,.085),(1.89,0,.155,.132,.116),(2.05,0,.098,.19,.175),(2.144,0,.08,.157,.15),(2.238,0,.056,.041,.067)],9)
     for k in [-1,1]:

@@ -3,17 +3,17 @@ extends RefCounted
 # Overlapping spans form the actual walkable surface. The same spans drive
 # the masonry, navigation grid, controller, door thresholds and spawn checks.
 const SHAPES=[
-	[Rect2(-9,-9,18,18)],
-	[Rect2(-15,-4,30,8),Rect2(-5,-12,10,24)],
-	[Rect2(-15,-2,30,4),Rect2(-3,-10,6,20),Rect2(-12,-8,24,3),Rect2(-12,5,24,3),Rect2(-12,-8,4,16),Rect2(8,-8,4,16)],
-	[Rect2(-22,-5,44,10),Rect2(-4,-9,8,18),Rect2(-17,-8,9,16),Rect2(8,-8,9,16)],
-	[Rect2(-16,-11,32,22),Rect2(-6,-14,12,28)],
-	[Rect2(-13,-6,26,12),Rect2(-10,-9,20,18),Rect2(-6,-12,12,24)],
+	[Rect2(-12,-12,24,24)],
+	[Rect2(-19,-5,38,10),Rect2(-6,-15,12,30)],
+	[Rect2(-18,-2,36,4),Rect2(-3,-13,6,26),Rect2(-12,-8,24,3),Rect2(-12,5,24,3),Rect2(-12,-8,4,16),Rect2(8,-8,4,16)],
+	[Rect2(-25,-6,50,12),Rect2(-4,-12,8,24),Rect2(-17,-8,9,16),Rect2(8,-8,9,16)],
+	[Rect2(-19,-13,38,26),Rect2(-6,-17,12,34)],
+	[Rect2(-16,-7,32,14),Rect2(-10,-9,20,18),Rect2(-6,-15,12,30)],
 	# Switchbacks, with two offset return passages.
-	[Rect2(-14,-2,28,4),Rect2(-2,-13,4,26),Rect2(-11,-10,4,12),Rect2(-11,-10,13,4),Rect2(7,-2,4,12),Rect2(-2,6,13,4)],
+	[Rect2(-18,-2,36,4),Rect2(-2,-16,4,32),Rect2(-11,-10,4,12),Rect2(-11,-10,13,4),Rect2(7,-2,4,12),Rect2(-2,6,13,4)],
 	[Rect2(-10,-4,20,8),Rect2(-5,-8,10,16)],
 	[Rect2(-7,-3,14,6),Rect2(-3,-7,6,14)]]
-const HALF=[Vector2(9,9),Vector2(15,12),Vector2(15,10),Vector2(22,9),Vector2(16,14),Vector2(13,12),Vector2(14,13),Vector2(10,8),Vector2(7,7)]
+const HALF=[Vector2(12,12),Vector2(19,15),Vector2(18,13),Vector2(25,12),Vector2(19,17),Vector2(16,15),Vector2(18,16),Vector2(10,8),Vector2(7,7)]
 const COLUMNS=[
 	[Vector2(4,3),Vector2(4,-3)],
 	[Vector2(-3,2),Vector2(3,2),Vector2(1.8,8)],
