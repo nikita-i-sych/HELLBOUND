@@ -24,9 +24,10 @@ func start():
 	s.run=1
 	s.unlocked=false
 	game.rng.seed=451
-	await snap("hub",28)
+	await snap("hub",90)
 	scene.action("settings")
-	await snap("settings")
+	await snap("settings",28)
+	scene.prefs.show_fps=false
 	hud.panel=""
 	game.command(1,"select",3)
 	for id in [2,3,4]: game.join(id)
@@ -53,12 +54,21 @@ func start():
 	game.drop(p.p+Vector2(1.7,-2),0,3)
 	game.drop(p.p+Vector2(3.1,-.8),1,1)
 	await snap("aim")
+	if not s.foes.is_empty():
+		scene.arena.cursor_point=s.foes.values()[0].p
+		scene.arena.target_lock=true
+		await snap("lock")
 	hud.panel="map"
 	await snap("map")
 	hud.panel="stats"
 	await snap("stats")
 	hud.panel=""
+	# Use a populated inventory and an outstanding offer to exercise layout.
 	for item in [8,17,11,40,41,42,43]: game.buff(p,item)
+	s.fx.clear()
+	scene.arena.target_lock=false
+	scene.arena.cursor_point=game.slide(p.p+Vector2(-1,2.4))
+	await snap("loot")
 	scene.set_process(false)
 	hud.inspect=true
 	await snap("tab")
@@ -66,4 +76,14 @@ func start():
 	p.picks=[40,42,11]
 	hud.time+=1.
 	await snap("choices",25)
+	p.picks.clear()
+	game.clear_room()
+	s.foes.clear()
+	game.enter(s.shop,-1)
+	p.store=true
+	scene.set_process(true)
+	await snap("store",14)
+	p.store=false
+	hud.panel="map"
+	await snap("route",12)
 	scene.shutdown()

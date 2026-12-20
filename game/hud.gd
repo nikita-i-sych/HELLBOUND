@@ -154,7 +154,8 @@ func icon(h,a,x,y,side,cd=0.0):
 		label(x+side/2,y+side/2+8,"%.1f"%cd,22,IVORY,1,sans)
 	rim(x,y,side,side)
 	if Rect2(x,y,side,side).has_point((mouse-Vector2(388.8,218.7))/.73 if side==78 and crowding(Rect2(902,581,538,229)) else mouse):
-		tooltip=Run.KEYS[a]+"   •   "+Run.SKILL[h][a]+"    /    "+str(Run.CD[h][a])+" с"
+		var scale_cd=(1./me.rate if a==0 else me.haste) if me!=null and h==me.hero else 1.
+		tooltip=Run.KEYS[a]+"   •   "+Run.SKILL[h][a]+"    /    %.2f с"%(Run.CD[h][a]*scale_cd)
 		border(x,y,side,side,IVORY,2)
 
 func ornament(y,span):
@@ -559,7 +560,7 @@ func effects():
 	var tags=[]
 	for id in s.party:
 		var p=s.party[id]
-		if p.hp<=0: continue
+		if p.hp<=0 or p.offline: continue
 		var c=Run.COLORS[p.hero]
 		if p==me: circle(p.p,0.46,"ffda8b74",1.25)
 		if p.hero==0 and p.runup>=.55: circle(p.p,.63,"ffb65c",3.,p.dir.angle()-1.,2.)
@@ -576,7 +577,7 @@ func effects():
 			label(a.x,a.y,"P"+str(id),14,c,1,sans)
 	if me==null: return
 	if s.room in s.done:
-		var rescue=game.living()<s.party.size() and s.shop in s.done and s.room!=s.shop
+		var rescue=s.party.values().any(func(member): return member.hp<=0 and not member.offline) and s.shop in s.done and s.room!=s.shop
 		var route=game.guide(rescue)
 		if route<0: route=game.guide()
 		for d in 4:
@@ -633,6 +634,6 @@ func _draw():
 		label(1425,798,"FPS %d   ·   %.1f ms"%[Engine.get_frames_per_second(),millis],14,"eddec4",2,sans)
 	if tooltip!="":
 		var x=clampf(mouse.x,222,1218)
-		var y=mouse.y-57
+		var y=clampf(mouse.y-57,7,755)
 		frame(x-215,y,430,39)
 		label(x,y+26,tooltip,17,IVORY,1,sans)

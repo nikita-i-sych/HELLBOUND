@@ -12,6 +12,7 @@ var leaving=0
 var server=false
 var asked=false
 var countdown=false
+var chosen=false
 
 func _initialize():
 	call_deferred("start")
@@ -61,8 +62,8 @@ func host(s):
 				if s.party[id].stamp==0: return
 			var g=scene.game
 			var victim=s.foes.values()[0]
-			g.damage(victim,99999.)
-			for id in s.party: s.party[id].pending=1
+			g.damage(victim,99999.,s.party[buyer])
+			for id in s.party: s.party[id].pending=2
 			s.foes.clear()
 			s.reserve.clear()
 			g.clear_room()
@@ -76,7 +77,9 @@ func host(s):
 			next()
 		2:
 			if s.room<=0: return
-			if total-started<.53: return
+			if total-started<.53 or s.party[buyer].items.size()!=1 or s.party[buyer].picks.size()!=3: return
+			print("NET REWARD kills ",s.party[buyer].stats.kills," XP ",s.party[buyer].xp," gifts ",s.party[buyer].items.size())
+			if s.party[buyer].xp<=0 or s.party[buyer].stats.kills!=1: return
 			scene.game.enter(s.shop,-1)
 			for id in s.party:
 				var p=s.party[id]
@@ -137,6 +140,13 @@ func client(s):
 			next()
 		2:
 			if s.room<=0 or s.kills<1: return
+			var first=s.party[2]
+			if first.stats.kills!=1 or first.xp<=0: return
+			if id==2 and not chosen and first.picks.size()==3:
+				chosen=true
+				scene.choose.rpc_id(1,0,first.pick_serial)
+				scene.choose.rpc_id(1,0,first.pick_serial)
+			if first.items.size()!=1 or first.picks.size()!=3: return
 			print("NET MAP ",hash(s.rooms)," with kill ",s.kills," XP ",s.party[id].xp)
 			next()
 		3:
