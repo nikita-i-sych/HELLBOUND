@@ -175,6 +175,7 @@ func hub():
 		if host.mode=="client": label(720,614,"Клятва огня" if s.oath else "Обычный спуск",19,GOLD,1)
 		else: button(497,593,446,36,caption,"oath",0,s.oath)
 	if host.mode=="solo":
+		if not host.resume_data.is_empty(): button(1100,70,260,50,"Вернуться в отряд","rejoin")
 		button(219,644,281,55,"Создать отряд","host")
 		button(528,636,384,70,"НАЧАТЬ ЗАБЕГ","start",0,true)
 		button(940,644,281,55,"Подключиться","ip")
@@ -250,7 +251,8 @@ func hud():
 			rect(254,y+14,14,2,"ffcc38")
 		label(108,y+15,"P%d    "%j+["Рыцарь","Самурай","Лис-арбалетчик","Маг"][p.hero],17,IVORY)
 		bar(109,y+25,160,9,p.hp/p.maxhp,"a11b19")
-		if not s.arrival: label(273,y+54,"%d / %d"%[ceili(p.hp),p.maxhp] if p.hp>0 else "ПАЛ",13,IVORY,2,sans)
+		if p.offline: label(273,y+54,"НЕТ СВЯЗИ",13,GOLD,2,sans)
+		elif not s.arrival: label(273,y+54,"%d / %d"%[ceili(p.hp),p.maxhp] if p.hp>0 else "ПАЛ",13,IVORY,2,sans)
 		bar(109,y+42,97,5,1.0-p.cd[4]/(Run.CD[p.hero][4]*p.haste),"ad9382")
 	draw_set_transform(Vector2.ZERO)
 	if crowding(Rect2(1160,0,280,264)): draw_set_transform(Vector2(475.2,0),0,Vector2(.67,.67))
@@ -500,7 +502,10 @@ func _draw():
 	else:
 		if not s.arrival: effects()
 		hud()
-	if menu:
+	if host.reconnecting:
+		curtain("Переподключение…","Попытка %d    •    Ваш герой останется в отряде"%host.retry_count)
+		button(550,442,340,50,"Esc   •   В хаб","home")
+	elif menu:
 		curtain("Меню","Игра приостановлена" if host.mode=="solo" else "Сетевой бой продолжается")
 		button(535,310,370,54,"Продолжить","cancel")
 		if not s.hub or host.mode!="solo": button(535,387,370,54,"Покинуть забег и отряд","leave")

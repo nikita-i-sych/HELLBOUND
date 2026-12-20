@@ -47,8 +47,38 @@ func join(id):
 	if not s.hub or s.party.size()>=4: return
 	for h in 4:
 		if available(h):
-			s.party[id] = {hero=h}
+			s.party[id]=new_slot(h,id)
 			return
+
+func new_slot(h,id,previous={}):
+	var p=player(h)
+	p.slot=id
+	p.stats=previous.get("stats",{dealt=0.,taken=0.,healed=0.,kills=0,deaths=0,revives=0,bosses=0})
+	p.offline=previous.get("offline",false)
+	p.p=Vector2((id-1)*1.06-1.42,2.)
+	p.dir=Vector2(.71,.71)
+	return p
+
+func suspend(id):
+	inputs.erase(id)
+	if not id in s.party: return
+	var p=s.party[id]
+	p.offline=true
+	p.walk=false
+	p.motion=Vector2.ZERO
+	p.queued=-1
+	p.charge=0.
+	p.store=false
+	p.windup=0.
+	p.dash=0.
+	if s.hub: cancel_swaps(p.hero)
+	notice(HERO[p.hero]+" • пропала связь")
+
+func resume(id):
+	var p=s.party[id]
+	p.offline=false
+	inputs.erase(id)
+	notice(HERO[p.hero]+" • снова в отряде")
 
 func depart(id):
 	if not s.party.has(id): return
@@ -71,7 +101,7 @@ func select_hero(p,h):
 		p.hero=h
 		return
 	for partner in s.party.values():
-		if partner.hero!=h: continue
+		if partner.hero!=h or partner.offline: continue
 		if partner.get("swap",-1)==p.hero:
 			cancel_swaps(p.hero)
 			cancel_swaps(h)
@@ -88,7 +118,7 @@ func available(h):
 
 func player(h):
 	var hp = [185.0,118.0,105.0,110.0][h]
-	return {hero=h,p=Vector2.ZERO,dir=Vector2.UP,hp=hp,maxhp=hp,cd=[0.0,0.0,0.0,0.0,0.0],
+	return {hero=h,slot=0,offline=false,stats={dealt=0.,taken=0.,healed=0.,kills=0,deaths=0,revives=0,bosses=0},p=Vector2.ZERO,dir=Vector2.UP,hp=hp,maxhp=hp,cd=[0.0,0.0,0.0,0.0,0.0],
 		speed=[4.5,6.0,5.65,5.0][h],forge=-1,power=1.0,rate=1.0,guard=0.88 if h==0 else 1.0,crit=0.06,
 		mult=1.8,haste=1.0,skill=1.0,leech=0,items={},gold=0,xp=0,lv=1,need=48,
 		picks=[],pending=0,store=false,bought=[],blessed=false,combo=0,charge=0.0,inv=0.0,
@@ -104,7 +134,7 @@ func start_run():
 	s.kills=0
 	s.tm=0.0
 	inputs.clear()
-	for id in s.party: s.party[id]=player(s.party[id].hero)
+	for id in s.party: s.party[id]=new_slot(s.party[id].hero,id,s.party[id])
 	generate()
 
 # A separate local simulation. It never writes to the campaign or its counters.
@@ -170,7 +200,7 @@ func wipe():
 	s.serial+=1
 	s.room=-1
 	s.ttl=0
-	for id in s.party: s.party[id]={hero=s.party[id].hero}
+	for id in s.party: s.party[id]=new_slot(s.party[id].hero,id,s.party[id])
 	for a in [s.rays,s.shots,s.zones,s.rocks,s.fx,s.loot,s.rooms,s.done]: a.clear()
 	s.foes.clear()
 	inputs.clear()
@@ -302,7 +332,7 @@ func enter(n,side):
 		s.loot=s.saved[n].loot.duplicate()
 	if n==s.secret and n not in s.done:
 		for p in s.party.values():
-			if p.hp<=0: continue
+			if p.hp<=0 or p.offline: continue
 			p.gold+=18
 			p.pending+=1
 			offer(p)
@@ -318,7 +348,7 @@ func enter(n,side):
 func living():
 	var count=0
 	for p in s.party.values():
-		if p.hp>0: count+=1
+		if p.hp>0 and not p.offline: count+=1
 	return count
 
 const Director=preload("res://director.gd")
@@ -366,7 +396,7 @@ func fx(kind,pos,hue,r=1.0,life=0.3,end=Vector2.ZERO,msg=""):
 func nearest(pos):
 	var best=null
 	for p in s.party.values():
-		if p.hp>0 and (best==null or p.p.distance_squared_to(pos)<best.p.distance_squared_to(pos)): best=p
+		if p.hp>0 and not p.offline and (best==null or p.p.distance_squared_to(pos)<best.p.distance_squared_to(pos)): best=p
 	return best
 
 func gate_pos(d):
@@ -425,7 +455,7 @@ func buff(p,i):
 
 func heal(ratio):
 	for p in s.party.values():
-		if p.hp>0:
+		if p.hp>0 and not p.offline:
 			p.hp=minf(p.maxhp,p.hp+ratio*p.maxhp)
 			fx("ring",p.p,"6cffa6",1.4)
 
@@ -438,7 +468,7 @@ func reward(m):
 	var boss=m.k==5
 	fx("burst",m.p,"ff4820",2.5 if boss else 1.0,0.45)
 	for p in s.party.values():
-		if p.hp<=0: continue
+		if p.hp<=0 or p.offline: continue
 		p.gold+=55 if boss else rng.randi_range(1,3)
 		p.hp=minf(p.maxhp,p.hp+p.leech)
 		p.xp+=118 if boss else (5 if living()<3 else 3)
@@ -537,7 +567,7 @@ func damage(m,amount,p=null,proc=true,impact=0.0):
 			if other!=m and other.p.distance_to(m.p)<2.4: damage(other,amount*0.45*p.items[11])
 
 func hurt(p,amount,attacker):
-	if p.inv>0 or p.rage>0 or p.hp<=0: return
+	if p.offline or p.inv>0 or p.rage>0 or p.hp<=0: return
 	if p.parry>0:
 		if s.foes.has(attacker): damage(s.foes[attacker],amount*4,p)
 		if 36 in p.items:
@@ -575,6 +605,7 @@ func command(id,what,i=0):
 	if i < -2147483647 or i>2147483647: return
 	if not s.party.has(id): return
 	var p=s.party[id]
+	if p.offline: return
 	if s.hub:
 		if what=="oath" and id==1 and s.unlocked: s.oath=not s.oath
 		if what=="select" and i in range(4): select_hero(p,i)
@@ -626,7 +657,7 @@ func pass_gate():
 	var group=[]
 	for id in s.party:
 		var p=s.party[id]
-		if p.hp<=0: continue
+		if p.hp<=0 or p.offline: continue
 		if p.store or not p.picks.is_empty(): return
 		group.append(id)
 	if group.is_empty(): return
@@ -836,7 +867,7 @@ func contact(id,p):
 	if p.stop<=0 and s.kills==before: fx("miss",pos,c,.65,.16,dir)
 
 func step_player(id,p,dt):
-	if p.hp<=0 or p.store:
+	if p.hp<=0 or p.offline or p.store:
 		p.walk=false
 		return
 	var inp=inputs.get(id,{move=Vector2.ZERO,aim=p.p+p.dir,mask=0})
@@ -890,7 +921,7 @@ func step_player(id,p,dt):
 		var spacing=Vector2.ZERO
 		if not s.foes.is_empty():
 			for other in s.party.values():
-				if other.hero==p.hero or other.hp<=0 or other.dash>0: continue
+				if other.offline or other.hero==p.hero or other.hp<=0 or other.dash>0: continue
 				var diff=p.p-other.p
 				var dist=diff.length()
 				if dist<1.09:
@@ -983,7 +1014,7 @@ func step_shots(dt):
 			if b.p.distance_to(v)<0.6: b.life=0
 		if b.enemy:
 			for p in s.party.values():
-				if p.hp>0 and b.p.distance_to(p.p)<0.56:
+				if p.hp>0 and not p.offline and b.p.distance_to(p.p)<0.56:
 					hurt(p,b.dmg,b.owner)
 					b.life=0
 					break
@@ -1030,6 +1061,9 @@ func enemy(m,dt):
 
 func tick(dt):
 	if s.hub: return
+	if living()==0 and s.party.values().any(func(p): return p.offline and p.hp>0):
+		# A missing survivor cannot be attacked or counted as a defeat.
+		return
 	if s.arrival:
 		for input in inputs.values():
 			if input.move!=Vector2.ZERO or input.mask:
@@ -1061,7 +1095,7 @@ func tick(dt):
 	Director.advance(self,dt)
 	if s.foes.is_empty() and s.reserve.is_empty():
 		for p in s.party.values():
-			if p.hp>0:
+			if p.hp>0 and not p.offline:
 				offer(p)
 				if s.room==s.boss and p.p.length()>2.4 and p.p.distance_to(RETURN)>1.85: s.portal=true
 		pass_gate()

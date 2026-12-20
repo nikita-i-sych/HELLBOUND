@@ -8,7 +8,7 @@ static func plan(g):
 	var live=g.living()
 	var ranged=0
 	for p in s.party.values():
-		if p.hp>0 and p.hero>=2: ranged+=1
+		if p.hp>0 and not p.offline and p.hero>=2: ranged+=1
 	var tier=mini(9,cleared+g.depth()+int(s.wave/2.)+mini(3,int((s.run-1)/2.)))
 	var budget=(11 if s.oath else 8)+mini(tier,8)+4*(live-1)+s.wave
 	var units=[]
@@ -61,7 +61,7 @@ static func advance(g,dt):
 			s.reserve=[]
 	if s.foes.is_empty():
 		for p in s.party.values():
-			if p.hp>0 and (p.pending>0 or not p.picks.is_empty()): return
+			if p.hp>0 and not p.offline and (p.pending>0 or not p.picks.is_empty()): return
 		s.next_wave-=dt
 		if s.next_wave<=0 and s.wave<s.waves: g.wave()
 		return
@@ -99,7 +99,7 @@ static func choose(g,m):
 	var best=INF
 	var target=null
 	for p in g.s.party.values():
-		if p.hp<=0: continue
+		if p.hp<=0 or p.offline: continue
 		var score=m.p.distance_to(p.p)
 		if m.k==3 and p.hero>=2: score-=2.7
 		if m.k==4: score+=p.hp/p.maxhp*3.
@@ -144,7 +144,7 @@ static func windup(g,m,p,reach):
 			if m.p.distance_to(m.target)>m.p.distance_to(p.p)+1.4: break
 	if m.pattern==4:
 		for ally in s.party.values():
-			if ally.hp<=0: continue
+			if ally.hp<=0 or ally.offline: continue
 			g.zone(m.id,"eruption",ally.p,2.1 if k==5 else 1.77,1.27)
 			if k==5: g.zone(m.id,"eruption",g.limit(ally.p+ally.motion*.62),1.75,1.62)
 	m.wind=[.54,.66,.92,.62,.86,1.04][k]-.08*(m.tier-1)
@@ -169,7 +169,7 @@ static func signature(g,m,p):
 		4: m.pattern=3 if m.phase%2 else 0
 		5,9:
 			for ally in s.party.values():
-				if ally.hp>0: g.zone(m.id,"eruption",ally.p,1.8,1.15)
+				if ally.hp>0 and not ally.offline: g.zone(m.id,"eruption",ally.p,1.8,1.15)
 		6:
 			if m.phase%2: m.pattern=3
 			m.hp=minf(m.maxhp,m.hp+minf(62.,m.maxhp*.012)) if m.phase%3==0 else m.hp

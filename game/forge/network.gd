@@ -106,6 +106,9 @@ func client(s):
 		if scene.mode=="solo" and s.party.size()==1: phase=99
 		return
 	var id=scene.my_id()
+	if phase==6 and scene.mode=="solo":
+		phase=99
+		return
 	if not id in s.party: return
 	var role=s.party.keys().find(id)
 	match phase:
@@ -140,7 +143,7 @@ func client(s):
 			next()
 		6:
 			if role==3:
-				if total-started>.35: phase=99
+				if total-started>.35 and not scene.leaving: scene.action("leave")
 			elif s.hub and s.party.size()==3: next()
 		7:
 			if s.hub or s.party.size()!=3 or s.party[id].gold!=0 or not s.party[id].items.is_empty(): return

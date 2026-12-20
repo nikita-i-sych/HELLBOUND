@@ -18,7 +18,41 @@ var last_input={}
 var edge={}
 var sent_edge=0
 var accepted_edge={}
-const PROTOCOL=4
+const PROTOCOL=5
+# Session identities stay on the host. Peer numbers can change on each connection.
+var slots={}
+var tokens={}
+var expires={}
+var slot_id=0
+var identity=""
+var resume_data={}
+var reconnecting=false
+var retry_delay=0.
+var established=false
+var leaving=false
+var session_file="user://party.cfg"
+var retry_count=0
+var departing=false
+var last_hub=true
+
+func remember():
+	resume_data={address=address,invite=invitation,key=identity}
+	if session_file.is_empty(): return
+	var cfg=ConfigFile.new()
+	for k in resume_data: cfg.set_value("return",k,resume_data[k])
+	cfg.save(session_file)
+
+func forget():
+	resume_data.clear()
+	if not session_file.is_empty() and FileAccess.file_exists(session_file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(session_file))
+
+func restore_identity():
+	var cfg=ConfigFile.new()
+	if session_file.is_empty() or not FileAccess.file_exists(session_file) or cfg.load(session_file)!=OK: return
+	for k in ["address","invite","key"]: resume_data[k]=str(cfg.get_value("return",k,""))
+	if not resume_data.address.is_valid_ip_address() or resume_data.key.length()!=32: resume_data.clear()
+
 func ticket():
 	return address+"#"+invitation
 
@@ -49,6 +83,9 @@ var net_time=0.0
 
 func _ready():
 	testing=args.has("photo") or args.has("server") or args.has("client") or args.has("battle") or args.has("team")
+	if testing or args.has("isolated"): session_file=""
+	if args.has("recoverfixture") and not args.has("server"): session_file="user://test-party-"+str(int(test_pin().left(6).hex_to_int()))+".cfg"
+	restore_identity()
 	if not testing and FileAccess.file_exists("user://attempt.txt"):
 		game.s.run=maxi(1,FileAccess.get_file_as_string("user://attempt.txt").to_int())
 		game.s.unlocked=FileAccess.file_exists("user://oath.txt")
@@ -162,7 +199,7 @@ func showroom():
 		game.s.hub=true
 		game.s.arrival=false
 		game.s.serial+=1
-		game.s.party={1:{hero=picked}}
+		game.s.party={1:game.new_slot(picked,1,game.s.party[1])}
 		game.s.rooms.clear()
 		game.s.done.clear()
 		game.s.room=-1
@@ -185,10 +222,7 @@ func showroom():
 	hud.menu=false
 
 func my_id():
-	if mode=="client":
-		if peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED: return 0
-		return multiplayer.get_unique_id()
-	return 1
+	return slot_id if mode=="client" else 1
 
 func test_pin():
 	for arg in args:
@@ -197,62 +231,127 @@ func test_pin():
 
 func connected(id):
 	if mode=="client" and id==1:
-		knock.rpc_id(1,PROTOCOL,invitation)
-	if mode=="server":
-		if game.s.hub: waiting[id]=timer+6.
-		else: peer.disconnect_peer(id)
+		knock.rpc_id(1,PROTOCOL,invitation,identity)
+	elif mode=="server":
+		waiting[id]=timer+6.
 
 @rpc("any_peer","call_remote","reliable",1)
-func knock(version:int,token:String):
-	var id=multiplayer.get_remote_sender_id()
-	if mode!="server" or not waiting.has(id): return
-	waiting.erase(id)
-	if not game.s.hub or version!=PROTOCOL or token!=invitation or game.s.party.size()>=4:
+func knock(version:int,token:String,key:String):
+	var peer_id=multiplayer.get_remote_sender_id()
+	if mode!="server" or not waiting.has(peer_id): return
+	waiting.erase(peer_id)
+	var slot=tokens.get(key,0)
+	if version!=PROTOCOL or token!=invitation or key.length()!=32 or not key.is_valid_hex_number() or (slot==0 and (not game.s.hub or game.s.party.size()>=4)):
 		if testing: print("NET refused")
-		peer.disconnect_peer(id)
+		peer.disconnect_peer(peer_id)
 		return
-	game.join(id)
+	if slot:
+		var old=slots.find_key(slot)
+		if old!=null:
+			slots.erase(old)
+			peer.disconnect_peer(old)
+		expires.erase(slot)
+		game.resume(slot)
+	else:
+		slot=2
+		while slot in game.s.party: slot+=1
+		game.join(slot)
+		tokens[key]=slot
+	slots[peer_id]=slot
+	accepted_edge.erase(slot)
+	edge.erase(slot)
+	last_input[slot]=timer
+	accepted.rpc_id(peer_id,slot)
 	sync_time=0.
+
+@rpc("authority","call_remote","reliable",1)
+func accepted(slot:int):
+	if mode!="client": return
+	slot_id=slot
+	established=true
+	remember()
+
+func release_slot(slot):
+	expires.erase(slot)
+	last_input.erase(slot)
+	edge.erase(slot)
+	accepted_edge.erase(slot)
+	var key=tokens.find_key(slot)
+	if key!=null: tokens.erase(key)
+	game.depart(slot)
+
+@rpc("any_peer","call_remote","reliable",1)
+func leave_party():
+	var id=multiplayer.get_remote_sender_id()
+	if mode!="server" or not id in slots: return
+	var slot=slots[id]
+	slots.erase(id)
+	release_slot(slot)
+	peer.disconnect_peer(id)
 
 func disconnected(id):
 	if mode!="server": return
 	waiting.erase(id)
-	last_input.erase(id)
-	accepted_edge.erase(id)
-	edge.erase(id)
-	game.depart(id)
+	if not id in slots: return
+	var slot=slots[id]
+	slots.erase(id)
+	game.suspend(slot)
+	last_input.erase(slot)
+	accepted_edge.erase(slot)
+	edge.erase(slot)
+	expires[slot]=timer+90. if game.s.hub else INF
 
 func monitor():
 	for id in waiting.keys():
 		if timer>waiting[id]:
 			waiting.erase(id)
 			peer.disconnect_peer(id)
-	for id in last_input.keys():
-		if timer-last_input[id]>.35:
-			game.inputs.erase(id)
-			last_input.erase(id)
+	for slot in last_input.keys():
+		var age=timer-last_input[slot]
+		if age>.35: game.inputs.erase(slot)
+		if age>3.5:
+			var id=slots.find_key(slot)
+			if id!=null:
+				disconnected(id)
+				peer.disconnect_peer(id)
+	for slot in expires.keys():
+		if not game.s.hub: expires[slot]=INF
+		elif is_inf(expires[slot]): expires[slot]=timer+90.
+		elif timer>=expires[slot]: release_slot(slot)
 
-func offline():
+func close_transport():
 	if peer:
 		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 		peer.close()
 		peer=null
-	mode="solo"
-	waiting.clear()
-	last_input.clear()
-	accepted_edge.clear()
-	edge.clear()
 	parts.clear()
 	frame_id=-1
-	invitation=""
+	edge.clear()
 	pending=0
+	net_time=0.
+
+func offline():
+	close_transport()
+	mode="solo"
+	waiting.clear()
+	slots.clear()
+	tokens.clear()
+	expires.clear()
+	last_input.clear()
+	accepted_edge.clear()
+	invitation=""
+	identity=""
+	slot_id=0
+	reconnecting=false
+	established=false
+	leaving=false
+	retry_count=0
 	status=""
-	net_time=0.0
 	hud.menu=false
 	hud.connecting=false
 	seen=0
 
-func lost():
+func return_home(msg=""):
 	offline()
 	game=Run.new()
 	game.join(1)
@@ -261,8 +360,31 @@ func lost():
 		game.s.unlocked=FileAccess.file_exists("user://oath.txt")
 	arena.game=game
 	arena.serial=-1
+	chart.serial=-1
 	hud.game=game
-	status="Соединение закрыто. Проверьте приглашение, версию игры и доступность ведущего."
+	status=msg
+
+func dial():
+	net_time=0.
+	peer=ENetMultiplayerPeer.new()
+	if peer.create_client(address,PORT)!=OK:
+		lost()
+		return
+	multiplayer.multiplayer_peer=peer
+
+func lost():
+	if mode!="client" or has_meta("stopping"): return
+	if leaving:
+		return_home()
+		return
+	if not established and not reconnecting:
+		return_home("Проверьте приглашение, версию игры и доступность ведущего.")
+		return
+	close_transport()
+	reconnecting=true
+	retry_count+=1
+	retry_delay=minf(4.,.65*retry_count)
+	hud.menu=false
 
 func action(what,i=0):
 	if what=="lab" or what=="leave" and game.s.practice:
@@ -297,31 +419,38 @@ func action(what,i=0):
 				return
 			multiplayer.multiplayer_peer=peer
 			mode="server"
+			game.s.party[1].stats=game.player(0).stats
 			status="Для интернета выберите адрес VPN или укажите внешний IP в приглашении   •   UDP "+str(PORT)
 		"ip":
 			hud.connecting=true
 			hud.ip=""
 			status=""
-		"join":
+		"rejoin","join":
 			if mode!="solo" or not game.s.hub: return
+			if what=="rejoin":
+				if resume_data.is_empty(): return
+				hud.ip=resume_data.address+"#"+resume_data.invite
 			if not parse_ticket(hud.ip):
 				status="Вставьте приглашение целиком, вместе с # и личным кодом"
 				return
 			hud.connecting=false
-			peer=ENetMultiplayerPeer.new()
-			if peer.create_client(address,PORT)!=OK:
-				status="Проверьте IP"
-				return
+			identity=resume_data.key if resume_data.get("invite","")==invitation else Crypto.new().generate_random_bytes(16).hex_encode()
 			mode="client"
 			game.s.party.clear()
 			arena.serial=-1
 			seen=0
-			multiplayer.multiplayer_peer=peer
 			status="Подключение…"
+			dial()
+		"home":
+			return_home("Можно повторить вход по кнопке «Вернуться в отряд».")
 		"leave":
 			if mode=="client":
-				lost()
-				status=""
+				if established and not reconnecting and peer!=null:
+					leaving=true
+					forget()
+					leave_party.rpc_id(1)
+					net_time=0.
+				else: return_home()
 			else:
 				if not game.s.hub:
 					game.wipe()
@@ -330,6 +459,7 @@ func action(what,i=0):
 				for id in game.s.party.keys():
 					if id!=1: game.depart(id)
 				game.s.party[1].erase("swap")
+				game.s.party[1].stats=game.player(0).stats
 		"mute": muted=not muted
 		"quit": shutdown()
 		"cancel":
@@ -343,14 +473,14 @@ func action(what,i=0):
 
 @rpc("any_peer","call_remote","reliable",1)
 func request(what:String,i:int):
-	if mode=="server" and what in ["select","use","pick","buy"]: game.command(multiplayer.get_remote_sender_id(),what,i)
+	if mode=="server" and what in ["select","use","pick","buy"]: game.command(slots.get(multiplayer.get_remote_sender_id(),0),what,i)
 
 @rpc("any_peer","call_remote","unreliable_ordered",2)
 func control(move:Vector2,aim:Vector2,mask:int,seq:int,press:int):
-	var id=multiplayer.get_remote_sender_id()
+	var id=slots.get(multiplayer.get_remote_sender_id(),0)
 	if mode=="server" and game.s.party.has(id) and move.is_finite() and aim.is_finite() and move.length_squared()<=4. and aim.length_squared()<=100000.:
-		if game.s.hub: return
 		last_input[id]=timer
+		if game.s.hub: return
 		game.inputs[id]={move=move.limit_length(),aim=game.limit(aim),mask=mask&3}
 		if seq>accepted_edge.get(id,0):
 			accepted_edge[id]=seq
@@ -370,8 +500,9 @@ func broadcast():
 	sequence+=1
 	for offset in range(0,data.size(),SEGMENT):
 		var chunk=data.slice(offset,offset+SEGMENT)
-		for id in game.s.party:
-			if id!=1: snapshot.rpc_id(id,sequence,offset,offset+SEGMENT>=data.size(),chunk)
+		for id in slots:
+			if peer.get_peer(id).get_state()!=ENetPacketPeer.STATE_CONNECTED: continue
+			snapshot.rpc_id(id,sequence,offset,offset+SEGMENT>=data.size(),chunk)
 
 @rpc("authority","call_remote","unreliable_ordered",3)
 func snapshot(serial:int,offset:int,last:bool,chunk:PackedByteArray):
@@ -386,11 +517,13 @@ func snapshot(serial:int,offset:int,last:bool,chunk:PackedByteArray):
 	var bytes=parts.decompress_dynamic(4194304,FileAccess.COMPRESSION_DEFLATE)
 	var state=bytes_to_var(bytes)
 	if state is Dictionary and state.party.has(my_id()):
-		if state.serial!=game.s.serial or state.hub!=game.s.hub:
+		if reconnecting or state.serial!=game.s.serial or state.hub!=game.s.hub:
 			pending=0
 			hud.menu=false
 			edge.clear()
 		game.s=state
+		reconnecting=false
+		retry_count=0
 		net_time=0
 		status=""
 
@@ -404,6 +537,10 @@ func save_run():
 
 func _input(e):
 	if hud==null: return
+	if reconnecting or leaving:
+		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_ESCAPE: action("home")
+		elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT: hud.click()
+		return
 	if exhibition:
 		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE,KEY_F6]: showroom()
 		return
@@ -474,13 +611,23 @@ func sample():
 			sent_edge+=1
 			edge={mask=pending,until=timer+.14}
 		if timer>=edge.get("until",0.): edge.clear()
-		if my_id()!=0: control.rpc_id(1,move,aim,mask&3,sent_edge,edge.get("mask",0))
+		if my_id()!=0 and not reconnecting: control.rpc_id(1,move,aim,mask&3,sent_edge,edge.get("mask",0))
 	else: game.inputs[1]={move=move,aim=aim,mask=mask}
 	pending=0
 
 func _physics_process(dt):
 	if has_meta("stopping") or exhibition: return
 	timer+=dt
+	if mode=="client":
+		if peer==null:
+			retry_delay-=dt
+			if retry_delay<=0: dial()
+			return
+		net_time+=dt
+		if leaving or reconnecting or not established:
+			if net_time>(1.5 if leaving else 6.): lost()
+			return
+		if game.s.hub: control.rpc_id(1,Vector2.ZERO,Vector2.ZERO,0,sent_edge,0)
 	if not game.s.hub and not (testing and (args.has("team") or args.has("entry"))): sample()
 	else: pending=0
 	if testing and args.has("skirmish") and not game.s.hub:
@@ -497,8 +644,7 @@ func _physics_process(dt):
 			if p.hero>=2: dir=Vector2.ZERO
 			game.inputs[id]={move=dir,aim=nearest.p if nearest!=null else Vector2.ZERO,mask=mask}
 	if mode=="client":
-		net_time+=dt
-		if net_time>9: lost()
+		if net_time>3.8: lost()
 		return
 	if mode=="server":
 		monitor()
@@ -536,6 +682,9 @@ func _physics_process(dt):
 
 func _process(dt):
 	hud.time+=dt
+	if reconnecting:
+		hud.queue_redraw()
+		return
 	hud.inspect=Input.is_physical_key_pressed(KEY_TAB)
 	arena.viewer=my_id()
 	arena.interpolate=mode=="client"
