@@ -511,9 +511,17 @@ func control(move:Vector2,aim:Vector2,mask:int,seq:int,press:int,blocked:bool):
 		last_input[id]=timer
 		game.inputs[id]={move=move.limit_length(),aim=game.limit(aim),mask=mask&3,blocked=blocked}
 		if blocked: edge.erase(id)
-		if not blocked and seq>accepted_edge.get(id,0):
+		if not blocked and press!=0 and seq>accepted_edge.get(id,0):
 			accepted_edge[id]=seq
 			edge[id]=edge.get(id,0)|(press&31)
+
+@rpc("any_peer","call_remote","reliable",1)
+func pressed(seq:int,mask:int,room:int,run_id:int):
+	var id=slots.get(multiplayer.get_remote_sender_id(),0)
+	if mode!="server" or not id in game.s.party or game.s.hub: return
+	if game.s.room!=room or game.s.run!=run_id or seq<=accepted_edge.get(id,0): return
+	accepted_edge[id]=seq
+	edge[id]=edge.get(id,0)|(mask&31)
 
 var sequence=0
 var frame_id=-1
@@ -553,7 +561,10 @@ func snapshot(serial:int,offset:int,last:bool,chunk:PackedByteArray):
 	var bytes=parts.decompress_dynamic(4194304,FileAccess.COMPRESSION_DEFLATE)
 	var state=bytes_to_var(bytes)
 	if state is Dictionary and state.party.has(my_id()):
-		if reconnecting or state.serial!=game.s.serial or state.hub!=game.s.hub:
+		# Waking the entry hall rebuilds the same room. Preserve simultaneous
+		# first presses from guests while that second snapshot is in flight.
+		var waking=game.s.arrival and not state.arrival and not state.hub
+		if reconnecting or (state.serial!=game.s.serial and not waking) or state.hub!=game.s.hub:
 			if state.hub and hud.panel=="map": hud.panel=""
 			pending=0
 			hud.menu=false
@@ -663,6 +674,7 @@ func sample():
 		if pending and mask!=0:
 			sent_edge+=1
 			edge={mask=pending,until=timer+.14}
+			pressed.rpc_id(1,sent_edge,pending,game.s.room,game.s.run)
 		if timer>=edge.get("until",0.): edge.clear()
 		if my_id()!=0 and not reconnecting: control.rpc_id(1,move,aim,mask&3,sent_edge,edge.get("mask",0),hud.blocks())
 	else: game.inputs[1]={move=move,aim=aim,mask=mask,blocked=hud.blocks()}
@@ -701,7 +713,7 @@ func _physics_process(dt):
 	if mode=="server":
 		monitor()
 		for id in edge:
-			if id in game.inputs: game.inputs[id].mask|=edge[id]
+			if id in game.inputs and not game.inputs[id].get("blocked",false): game.inputs[id].mask|=edge[id]
 		edge.clear()
 	if testing and args.has("server") and not args.has("fixture") and game.s.tm>1.3 and not has_meta("gatecheck"):
 		set_meta("gatecheck",true)
