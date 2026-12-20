@@ -335,13 +335,15 @@ func choices(p):
 		previous_serial=s.serial
 		consumed=-1
 		appeared=time
-	var x=26.-(1.-smoothstep(0.,.26,time-appeared))*50.
+	var x=26.-(1.-smoothstep(0.,.26,time-appeared))*26.
 	label(x+4,394,"ДАР    /    1 – 3"+("     •     Ещё %d"%p.pending if p.pending else ""),16,GOLD,0,sans)
 	for j in 3:
 		var i=p.picks[j]
 		var y=405+j*83
 		var hue=["dfb077","85cdff","e49bff"][Run.Relics.grade(i)]
 		var over=hit(x,y,359,76,"pick",j) and can_pick(p)
+		if over:
+			tooltip=["Обычный","Редкий","Эпический"][Run.Relics.grade(i)]+" дар    ·    "+Run.PERK[i][0]
 		frame(x,y,359,76,hue if over else "86624c","482427ea" if over else "130d14bd")
 		draw_texture_rect(halo,Rect2(x-8,y-10,153,95),false,Color(hue,.46 if over else .24))
 		relic(i,p.hero,x+10,y+10,56)
@@ -379,7 +381,7 @@ func store_screen(p):
 	button(605,710,230,48,"Уйти","use")
 
 var panel=""
-var millis=16.7
+var millis=0.
 var scroll=0
 var offer_id=-1
 var consumed=-1
@@ -629,9 +631,9 @@ func _draw():
 		if not s.hub or host.mode!="solo": button(535,387,370,54,"Покинуть забег и отряд","leave")
 		button(535,467,370,54,"Настройки","settings")
 		button(535,547,370,54,"Выйти из игры","quit")
-	if host.prefs.show_fps:
+	if host.prefs.show_fps and millis>0:
 		rect(1240,779,196,27,"0e0a0bcb")
-		label(1425,798,"FPS %d   ·   %.1f ms"%[Engine.get_frames_per_second(),millis],14,"eddec4",2,sans)
+		label(1425,798,"FPS %d   ·   %.1f ms"%[roundi(1000./millis),millis],14,"eddec4",2,sans)
 	if tooltip!="":
 		var x=clampf(mouse.x,222,1218)
 		var y=clampf(mouse.y-57,7,755)

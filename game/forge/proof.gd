@@ -24,7 +24,7 @@ func start():
 	s.run=1
 	s.unlocked=false
 	game.rng.seed=451
-	await snap("hub",90)
+	await snap("hub",130)
 	scene.action("settings")
 	await snap("settings",28)
 	scene.prefs.show_fps=false

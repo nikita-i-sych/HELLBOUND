@@ -35,6 +35,7 @@ var leaving=false
 var session_file="user://party.cfg"
 var retry_count=0
 var previous_frame=0
+var measured_frames=0
 
 func remember():
 	resume_data={address=address,invite=invitation,key=identity}
@@ -750,8 +751,12 @@ func _physics_process(dt):
 func _process(dt):
 	hud.time+=dt
 	var now=Time.get_ticks_usec()
-	if previous_frame>0: hud.millis=lerpf(hud.millis,(now-previous_frame)/1000.,minf(1.,dt*6.))
-	previous_frame=now
+	if previous_frame==0: previous_frame=now
+	else: measured_frames+=1
+	if now-previous_frame>=250000:
+		hud.millis=(now-previous_frame)/(1000.*maxi(1,measured_frames))
+		measured_frames=0
+		previous_frame=now
 	if reconnecting:
 		hud.queue_redraw()
 		return
