@@ -1,12 +1,12 @@
-# Прах и Клятва
+# HELLBOUND
 
 Кооперативный 3D-рогалик для 1–4 игроков.
 
-**[Скачать игру для Windows x64 · Альфа 02 · ZIP, 66 МБ](https://github.com/nikita-i-sych/godot-game/releases/download/v0.1.0-alpha.2/Ash-and-Oath-Alpha2-Windows-x64.zip)**
+**[Скачать игру для Windows x64 · Альфа 02 · ZIP, 66 МБ](https://github.com/nikita-i-sych/HELLBOUND/releases/download/v0.1.0-alpha.2/HELLBOUND-Alpha2-Windows-x64.zip)**
 
-Распакуйте весь архив и запустите `Ash.exe`. Оставьте `Ash.pck` рядом. Для игры устанавливать Godot не нужно.
+Распакуйте весь архив и запустите `HELLBOUND.exe`. Оставьте `HELLBOUND.pck` рядом. Для игры устанавливать Godot не нужно.
 
-[Страница релиза](https://github.com/nikita-i-sych/godot-game/releases/tag/v0.1.0-alpha.2) · [Как пригласить друзей](game/PLAY_RU.txt)
+[Страница релиза](https://github.com/nikita-i-sych/HELLBOUND/releases/tag/v0.1.0-alpha.2) · [Как пригласить друзей](https://github.com/nikita-i-sych/HELLBOUND/blob/feature/alpha2-reconnect/game/PLAY_RU.txt)
 
 ## Разработка
 

@@ -1,7 +1,7 @@
 param([string]$Godot = 'C:\Godot\Godot.exe')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$bin=Join-Path $root 'build/Alpha2'
+$bin=Join-Path $root 'build/HELLBOUND-Alpha2'
 New-Item -ItemType Directory -Force $bin | Out-Null
 function Invoke-AlphaGodot([string]$name, [string]$flags) {
     $log="build/$name.log"
@@ -10,9 +10,9 @@ function Invoke-AlphaGodot([string]$name, [string]$flags) {
     if ($process.ExitCode -ne 0 -or $text -match 'ERROR:') {throw "See $log, exit $($process.ExitCode)"}
 }
 Invoke-AlphaGodot 'release-import' '--import'
-Invoke-AlphaGodot 'release-export' '--export-release "Windows Desktop" build/Alpha2/Ash.exe'
+Invoke-AlphaGodot 'release-export' '--export-release "Windows Desktop" build/HELLBOUND-Alpha2/HELLBOUND.exe'
 Copy-Item -LiteralPath "$root/PLAY_RU.txt","$root/build/Godot-LICENSE.txt" -Destination $bin
-$archive=Join-Path $root 'build/Ash-and-Oath-Alpha2-Windows-x64.zip'
-Compress-Archive -LiteralPath "$bin/Ash.exe","$bin/Ash.pck","$bin/PLAY_RU.txt","$bin/Godot-LICENSE.txt" -DestinationPath $archive -Force
+$archive=Join-Path $root 'build/HELLBOUND-Alpha2-Windows-x64.zip'
+Compress-Archive -LiteralPath "$bin/HELLBOUND.exe","$bin/HELLBOUND.pck","$bin/PLAY_RU.txt","$bin/Godot-LICENSE.txt" -DestinationPath $archive -Force
 Get-Item -LiteralPath $archive | Select-Object FullName,Length
 Get-FileHash -LiteralPath $archive -Algorithm SHA256

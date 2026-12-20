@@ -84,6 +84,8 @@ var net_time=0.0
 
 func _ready():
 	testing=args.has("photo") or args.has("server") or args.has("client") or args.has("battle") or args.has("team")
+	if not testing and not args.has("isolated"):
+		preload("res://profile_migration.gd").run()
 	if testing or args.has("isolated"):
 		session_file=""
 		prefs.file=""

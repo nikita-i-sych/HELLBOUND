@@ -167,7 +167,7 @@ func ornament(y,span):
 
 func hub():
 	rect(0,0,1440,83,"0d0609a0")
-	label(34,37,"ПРАХ  И  КЛЯТВА",25)
+	label(34,37,ProjectSettings.get_setting("application/config/name"),25)
 	label(35,63,"УБЕЖИЩЕ    /    ЗАБЕГ %02d    ·    %d / 4"%[s.run,s.party.size()],14,GOLD,0,sans)
 	button(1195,19,214,44,"Настройки","settings")
 	if me!=null:
