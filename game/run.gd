@@ -35,7 +35,7 @@ var nav_cache={}
 var wipe_time=0.
 const RETURN=Vector2(0,-5.7)
 const SHRINE = Vector2(0,-1.7)
-var s = {secret=-1,discovered=false,practice=false,passive=false,rays=[],unlocked=false,oath=false,reserve=[],delay=0.,heat=0.,cycle=0,portal=false,kind=0,half=Vector2(9,9),crates=[],traps=[],wave=0,waves=1,next_wave=0.,arrival=false,hub=true,party={},foes={},shots=[],zones=[],fx=[],loot=[],rocks=[],rooms=[],done=[],room=-1,shop=-1,boss=-1,shrine=-1,loc=1,world=1,run=1,serial=0,tm=0.0,notice="",ttl=0.0,summary="",kills=0,lock=0.0}
+var s = {launch=0.,secret=-1,discovered=false,practice=false,passive=false,rays=[],unlocked=false,oath=false,reserve=[],delay=0.,heat=0.,cycle=0,portal=false,kind=0,half=Vector2(9,9),crates=[],traps=[],wave=0,waves=1,next_wave=0.,arrival=false,hub=true,party={},foes={},shots=[],zones=[],fx=[],loot=[],rocks=[],rooms=[],done=[],room=-1,shop=-1,boss=-1,shrine=-1,loc=1,world=1,run=1,serial=0,tm=0.0,notice="",ttl=0.0,summary="",kills=0,lock=0.0}
 var rng = RandomNumberGenerator.new()
 var inputs = {}
 var uid = 0
@@ -55,7 +55,7 @@ func new_slot(h,id,previous={}):
 	p.slot=id
 	p.stats=previous.get("stats",{dealt=0.,taken=0.,healed=0.,kills=0,deaths=0,revives=0,bosses=0})
 	p.offline=previous.get("offline",false)
-	p.p=Vector2((id-1)*1.06-1.42,2.)
+	p.p=Vector2([0.,-1.5,1.5,3.][id-1] if id in range(1,5) else 0.,2.55).rotated(-PI/4)
 	p.dir=Vector2(.71,.71)
 	return p
 
@@ -124,7 +124,35 @@ func player(h):
 		picks=[],pending=0,store=false,bought=[],blessed=false,combo=0,charge=0.0,inv=0.0,
 		revenant=true,hits=0,reprisal=false,origin=Vector2.ZERO,focus=Vector2.ZERO,stamp=0,windup=0.0,queued=-1,buffer=0.0,recover=0.0,locked=Vector2.UP,force=0.0,runup=0.0,rolled=0.0,combo_t=0.0,rammed=[],stop=0.0,stagger=0.0,motion=Vector2.ZERO,rage=0.0,parry=0.0,dash=0.0,velocity=Vector2.ZERO,walk=false,anim=0.0,act=0,flash=0.0}
 
+const PODS=[Vector2(-5.65,-1.7),Vector2(-2.51,-.84),Vector2(2.51,-.84),Vector2(5.65,-1.7)]
+const PORTAL=Vector2(0,-5.45)
+
+func hub_focus(p):
+	var v=p.p.rotated(PI/4)
+	if v.distance_to(PORTAL)<2.2: return 4
+	for h in 4:
+		if v.distance_to(PODS[h])<1.98: return h
+	return -1
+
+func lobby(dt):
+	for id in s.party:
+		var p=s.party[id]
+		if p.offline: continue
+		var move=inputs.get(id,{}).get("move",Vector2.ZERO)
+		var prev=p.p
+		var next=(prev+move*dt*5.35).rotated(PI/4).clamp(Vector2(-7.3,-5.),Vector2(7.3,4.7))
+		for pos in PODS:
+			if next.distance_to(pos)<1.02: next=pos+pos.direction_to(next)*1.02
+		p.p=next.rotated(-PI/4)
+		p.motion=(p.p-prev)/dt
+		p.walk=p.motion.length()>.1
+		if p.walk: p.dir=move.normalized()
+	if s.launch>0:
+		s.launch=maxf(0.,s.launch-dt)
+		if s.launch==0: command(1,"start")
+
 func start_run():
+	s.launch=0.
 	if not s.hub or s.party.is_empty(): return
 	wipe_time=0.
 	s.hub=false
@@ -724,6 +752,10 @@ func command(id,what,i=0):
 	var p=s.party[id]
 	if p.offline: return
 	if s.hub:
+		if what=="use" and s.launch==0:
+			var focus=hub_focus(p)
+			if focus in range(4): select_hero(p,focus)
+			if focus==4 and id==1: s.launch=3.
 		if what=="oath" and id==1 and s.unlocked: s.oath=not s.oath
 		if what=="select" and i in range(4): select_hero(p,i)
 		if what=="start" and id==1:

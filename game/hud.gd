@@ -158,69 +158,56 @@ func ornament(y,span):
 	diamond(720,y,3,"501910")
 
 func hub():
-	rect(0,0,1440,810,"0d060980")
-	rect(0,0,1440,185,"0b05084d")
-	label(720,42,"О Б Щ И Й   Х А Б      /      З А Б Е Г   %02d"%s.run,15,GOLD,1,sans)
-	label(720,112,"ПРАХ  И  КЛЯТВА",64,"e9d8c8",1)
-	ornament(137,266)
-	label(720,171,s.summary if s.summary!="" else "Выберите героя для спуска",23,IVORY,1)
-	for h in 4:
-		var x=132+h*300
-		var selected=me!=null and me.hero==h
-		var taken=not game.available(h) and not selected
-		var y=194 if selected else 204
-		var over=hit(x,y,276,382,"select",h)
-		var c="ebded0" if selected else ("ffe6d4" if over else "76635c")
-		rect(x-5,y-5,286,392,"090606c0")
-		frame(x,y,276,382,c,"160f11fc")
-		image_cell(FACES,h,2,2,x+4,y+4,268,246,"837472" if taken else "ffffff")
-		rect(x+4,y+248,268,2,c)
-		label(x+138,y+284,Run.HERO[h],26,IVORY,1)
-		label(x+138,y+309,Run.ROLE[h],16,MUTED,1,sans)
-		for a in 5: icon(h,a,x+20+a*49,y+326,40)
-		if selected or taken:
-			var order=0
-			for id in s.party:
-				order+=1
-				if s.party[id].hero==h: break
-			frame(x+11,y+12,88,29,c,"280e0af0")
-			label(x+55,y+33,("ВЫ  •  " if selected else "")+"P"+str(order),15,c,1,sans)
-		if me!=null and taken:
-			var partner=null
+	rect(0,0,1440,83,"0d0609a0")
+	label(34,37,"ПРАХ  И  КЛЯТВА",25)
+	label(35,63,"УБЕЖИЩЕ    /    ЗАБЕГ %02d    ·    %d / 4"%[s.run,s.party.size()],14,GOLD,0,sans)
+	button(1195,19,214,44,"Настройки","settings")
+	if me!=null:
+		var focus=game.hub_focus(me)
+		var hint="WASD    Подойдите к герою или вратам      ·      E    Взаимодействие"
+		for h in 4:
+			var v=proj(Run.PODS[h].rotated(-PI/4),.15)
+			var owner=null
 			for member in s.party.values():
-				if member.hero==h: partner=member
-			var ask=partner.get("swap",-1)==me.hero
-			var waiting=me.get("swap",-1)==h
-			if ask or waiting or over:
-				frame(x+12,y+195,252,37,GOLD,"1d0f0bf5")
-				label(x+138,y+220,"Принять обмен" if ask else "Отменить запрос" if waiting else "Предложить обмен",17,GOLD,1,sans)
-		if selected:
-			border(x-3,y-3,282,388,GOLD,2)
-			diamond(x+138,y,9,GOLD)
-	if s.unlocked:
-		var caption="Клятва огня   •   Больше элиты" if s.oath else "Обычный спуск   •   Сменить сложность"
-		if host.mode=="client": label(720,614,"Клятва огня" if s.oath else "Обычный спуск",19,GOLD,1)
-		else: button(497,593,446,36,caption,"oath",0,s.oath)
+				if member.hero==h: owner=member
+			var chosen=h==me.hero
+			var tint="ffcf77" if chosen else ("9e9186" if owner!=null else IVORY)
+			var nameplate=["Рыцарь","Самурай","Лис","Маг"][h]
+			frame(v.x-87,v.y+10,174,50,tint if h==focus or chosen else "775744","150f11d4")
+			label(v.x,v.y+31,nameplate,18,tint,1)
+			var sub="Свободно" if owner==null else "P%d  ·  "%owner.slot+("Нет связи" if owner.offline else "Вы" if chosen else "Занято")
+			label(v.x,v.y+50,sub,13,GOLD,1,sans)
+			if focus==h:
+				hint=Run.ROLE[h] if chosen else "E    Выбрать   ·   "+Run.HERO[h] if owner==null else "Место сохранено" if owner.offline else "E    Подтвердить обмен" if owner.get("swap",-1)==me.hero else "E    Предложить обмен"
+			if owner!=null and owner.get("swap",-1)==me.hero:
+				label(v.x,v.y+82,"Обмен  ·  E или %d"%(h+1),16,"ffe285",1,sans)
+		for member in s.party.values():
+			if member.offline: continue
+			var a=proj(member.p,2.77)
+			label(a.x,a.y,"P%d"%member.slot,16,GOLD if member.slot==host.my_id() else IVORY,1,sans)
+		if focus==4: hint="Старт у ведущего" if host.mode=="client" else "E    Открыть врата"
+		label(720,42,"Спуск через %d…"%ceili(s.launch) if s.launch>0 else "Врата спуска",26,"ffe1a3",1)
+		label(720,68,"Ведущий открывает врата" if host.mode=="client" else "E   у врат     /     Enter",15,MUTED,1,sans)
+		label(720,643,hint,20,IVORY,1,sans)
+		if me.has("swap"): label(720,615,"Ожидание обмена    •    "+Run.HERO[me.swap],17,GOLD,1,sans)
+	if s.unlocked and host.mode!="client":
+		button(925,19,247,44,"Клятва огня   ·   "+("да" if s.oath else "нет"),"oath",0,s.oath)
+	rect(0,668,1440,142,"0c080beb")
 	if host.mode=="solo":
-		if not host.resume_data.is_empty(): button(1100,70,260,50,"Вернуться в отряд","rejoin")
-		button(219,644,281,55,"Создать отряд","host")
-		button(528,636,384,70,"НАЧАТЬ ЗАБЕГ","start",0,true)
-		button(940,644,281,55,"Подключиться","ip")
+		button(40,688,234,50,"Создать отряд","host",0,true)
+		button(290,688,234,50,"Подключиться","ip")
+		if not host.resume_data.is_empty(): button(542,688,251,50,"Вернуться в отряд","rejoin")
+		button(1110,688,290,50,"F7   ·   Арена мага","lab")
 	elif host.mode=="server":
-		button(207,643,219,55,"Закрыть отряд","leave")
-		button(207,704,219,34,"Вставить IP","paste_address")
-		button(528,636,384,70,"НАЧАТЬ ЗАБЕГ","start",0,true)
-		button(944,640,286,48,"Копировать приглашение","copy",0,true)
-		if host.addresses.size()>1: button(943,695,288,36,"Сеть   "+host.address+"   ›","cycle")
-		else: label(1087,718,host.address,18,IVORY,1,sans)
-		label(720,724,"В отряде   %d / 4"%s.party.size(),19,GOLD,1)
+		button(40,688,320,50,"Копировать приглашение","copy",0,true)
+		button(375,688,321,50,"Сеть   "+host.address+"   ›","cycle")
+		button(710,688,242,50,"Вставить IP","paste_address")
+		button(1165,688,235,50,"Закрыть отряд","leave")
 	else:
-		button(224,644,252,55,"Покинуть отряд","leave")
-		label(745,682,"Ожидание ведущего   •   %d / 4"%s.party.size(),26,GOLD,1)
-	if host.mode=="solo":
-		label(424,792,"F6   •   Осмотреть отряд",15,MUTED,1,sans)
-		button(598,768,338,36,"F7   •   Арена мага","lab")
-	label(720,763 if host.mode=="server" else 753,host.status if host.status!="" else "WASD   движение       •       Мышь   прицел       •       E   действие       •       Tab   снаряжение       •       Esc   меню",17,MUTED,1,sans)
+		button(40,688,260,50,"Покинуть отряд","leave")
+		label(720,721,"Ожидание ведущего",22,GOLD,1)
+	var foot="1 – 4    Смена героя          J    Статистика          Esc    Меню"
+	label(720,776,host.status if host.status!="" else (s.summary if s.summary!="" else foot),17,MUTED,1,sans)
 	if connecting:
 		targets.clear()
 		tooltip=""
@@ -538,33 +525,8 @@ func effects():
 		if m.marked>0: circle(m.p,.55,"8fdfff",2.,time*3,2.)
 		if m.k==2 and m.state=="move" and m.rupture<=0 and m.stun<=0:
 			circle(m.p,.96,"b4cfe4",3.,m.dir.angle()-1.28,2.56)
-		if m.wind>0:
-			var progress=1.-m.wind/m.duration
-			var warn=Color("ff513a",.51+progress*.49)
-			match m.pattern:
-				0:
-					var r=[1.67,0,2.52,0,0,3.55][m.k]
-					circle(m.p,r,warn,2.)
-					circle(m.p,r*progress,warn,2.)
-				1,2:
-					var count=1 if m.k==1 else (5+m.tier*2 if m.pattern==1 else 12+m.tier*2)
-					for i in count:
-						var turn=(i-(count-1)*.5)*.212 if m.pattern==1 else i*TAU/count
-						var d=m.dir.rotated(turn)
-						line(proj(m.p,.8),proj(m.p+d*(10 if count==1 else 3.9),.8),warn,1.+progress)
-				3:
-					for side in [-1,1]:
-						var off=m.dir.orthogonal()*side*(1.59 if m.k==5 else .96)
-						line(proj(m.p+off),proj(m.target+off),warn,3.)
-					circle(m.target,.94,warn,2.)
 	for z in s.zones:
-		if z.k=="eruption":
-			circle(z.p,z.r,"ff4d31c6",2.3)
-			circle(z.p,z.r*minf(1,z.life/1.26),"ff985c",1.75)
-			for i in 12:
-				var end=proj(z.p+Vector2.RIGHT.rotated(i*TAU/12)*z.r,.06)
-				line(end,end+Vector2(0,-6.-sin(i+time*8)*5.),"ffa356bc",1.25)
-			continue
+		if z.k=="eruption": continue
 		var shade="c771ff" if z.k in ["storm","pull"] else "ffb941"
 		if z.k in ["rain","trap"]:
 			for i in 32:

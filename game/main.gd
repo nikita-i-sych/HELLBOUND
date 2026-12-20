@@ -214,6 +214,7 @@ func showroom():
 	if mode!="solo" or not game.s.hub or hud.connecting: return
 	exhibition=true
 	picked=game.s.party[1].hero
+	var saved_stats=game.s.party[1].stats
 	var overview=Run.new()
 	overview.rng.seed=451
 	overview.s.run=game.s.run
@@ -223,6 +224,7 @@ func showroom():
 	for id in range(1,5): overview.join(id)
 	overview.command(1,"start")
 	overview.s.summary=game.s.summary
+	overview.s.party[1].stats=saved_stats
 	game.s=overview.s
 	hud.menu=false
 
@@ -508,7 +510,6 @@ func control(move:Vector2,aim:Vector2,mask:int,seq:int,press:int):
 	var id=slots.get(multiplayer.get_remote_sender_id(),0)
 	if mode=="server" and game.s.party.has(id) and move.is_finite() and aim.is_finite() and move.length_squared()<=4. and aim.length_squared()<=100000.:
 		last_input[id]=timer
-		if game.s.hub: return
 		game.inputs[id]={move=move.limit_length(),aim=game.limit(aim),mask=mask&3}
 		if seq>accepted_edge.get(id,0):
 			accepted_edge[id]=seq
@@ -608,7 +609,7 @@ func _input(e):
 				return
 			if hud.panel!="": return
 			if key==KEY_E: action("use")
-			if key==KEY_ENTER and game.s.hub: action("start")
+			if key==KEY_ENTER and game.s.hub and mode!="client" and not game.s.launch: game.s.launch=3.
 			if key in [KEY_1,KEY_2,KEY_3,KEY_4]: action("select" if game.s.hub else "pick",key-KEY_1)
 			if key==KEY_SPACE: pending|=4
 			if key==KEY_Q: pending|=8
@@ -629,6 +630,7 @@ func sample():
 	if args.has("fixture"): move=Vector2.ZERO
 	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not click_held: mask|=1
 	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): mask|=2
+	if game.s.hub: mask=0
 	if hud.blocks():
 		move=Vector2.ZERO
 		mask=0
@@ -669,8 +671,7 @@ func _physics_process(dt):
 		if leaving or reconnecting or not established:
 			if net_time>(1.5 if leaving else 6.): lost()
 			return
-		if game.s.hub: control.rpc_id(1,Vector2.ZERO,Vector2.ZERO,0,sent_edge,0)
-	if not game.s.hub and not (testing and (args.has("team") or args.has("entry"))): sample()
+	if not (testing and (args.has("team") or args.has("entry"))): sample()
 	else: pending=0
 	if testing and args.has("skirmish") and not game.s.hub:
 		for id in game.s.party:
@@ -705,7 +706,9 @@ func _physics_process(dt):
 				s.party[id].p=game.slide(game.gate_pos(d))
 			game.inputs[1]={move=Run.DIR[d],aim=Vector2.ZERO,mask=0}
 			break
-	if not game.s.hub and not (mode=="solo" and hud.blocks() and not game.s.party.get(1,{}).get("store",false)):
+	if game.s.hub:
+		if mode!="solo" or not hud.blocks(): game.lobby(dt)
+	elif not (mode=="solo" and hud.blocks() and not game.s.party.get(1,{}).get("store",false)):
 		var was_unlocked=game.s.unlocked
 		game.tick(dt)
 		if mode=="server":
@@ -719,7 +722,7 @@ func _physics_process(dt):
 	if mode=="server":
 		sync_time-=dt
 		if sync_time<=0 and game.s.party.size()>1:
-			sync_time=0.1 if game.s.hub else 1.0/30
+			sync_time=.042 if game.s.hub else 1.0/30
 			broadcast()
 
 func _process(dt):
