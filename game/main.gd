@@ -3,6 +3,8 @@ const Run=preload("res://run.gd")
 const Arena=preload("res://arena.gd")
 const HUD=preload("res://hud.gd")
 const PORT=27461
+var prefs=preload("res://preferences.gd").new()
+var click_held=false
 var game=Run.new()
 var arena
 var hud
@@ -83,7 +85,10 @@ var net_time=0.0
 
 func _ready():
 	testing=args.has("photo") or args.has("server") or args.has("client") or args.has("battle") or args.has("team")
-	if testing or args.has("isolated"): session_file=""
+	if testing or args.has("isolated"):
+		session_file=""
+		prefs.file=""
+	else: prefs.restore()
 	if args.has("recoverfixture") and not args.has("server"): session_file="user://test-party-"+str(int(test_pin().left(6).hex_to_int()))+".cfg"
 	restore_identity()
 	if not testing and FileAccess.file_exists("user://attempt.txt"):
@@ -349,6 +354,7 @@ func offline():
 	status=""
 	hud.menu=false
 	hud.connecting=false
+	hud.panel=""
 	seen=0
 
 func return_home(msg=""):
@@ -392,6 +398,22 @@ func action(what,i=0):
 		return
 	play("click")
 	match what:
+		"settings": hud.panel="settings"
+		"back": hud.panel=""
+		"toggle_fps","fullscreen","volume","shake","numbers":
+			match what:
+				"toggle_fps": prefs.show_fps=not prefs.show_fps
+				"fullscreen": prefs.fullscreen=not prefs.fullscreen
+				"numbers": prefs.numbers=not prefs.numbers
+				"volume": prefs.volume+=i
+				"shake": prefs.shake+=i
+			prefs.apply()
+		"pick":
+			var p=game.s.party.get(my_id())
+			if p==null or p.hp<=0 or not hud.can_pick(p) or i not in range(p.picks.size()): return
+			hud.consumed=p.pick_serial
+			if mode=="client": choose.rpc_id(1,i,p.pick_serial)
+			else: game.command(1,"pick",i)
 		"copy":
 			if mode!="server": return
 			DisplayServer.clipboard_set(ticket())
@@ -472,8 +494,14 @@ func action(what,i=0):
 			else: game.command(1,what,i)
 
 @rpc("any_peer","call_remote","reliable",1)
+func choose(i:int,serial:int):
+	var id=slots.get(multiplayer.get_remote_sender_id(),0)
+	if mode=="server" and id in game.s.party and game.s.party[id].pick_serial==serial:
+		game.command(id,"pick",i)
+
+@rpc("any_peer","call_remote","reliable",1)
 func request(what:String,i:int):
-	if mode=="server" and what in ["select","use","pick","buy"]: game.command(slots.get(multiplayer.get_remote_sender_id(),0),what,i)
+	if mode=="server" and what in ["select","use","buy"]: game.command(slots.get(multiplayer.get_remote_sender_id(),0),what,i)
 
 @rpc("any_peer","call_remote","unreliable_ordered",2)
 func control(move:Vector2,aim:Vector2,mask:int,seq:int,press:int):
@@ -537,6 +565,7 @@ func save_run():
 
 func _input(e):
 	if hud==null: return
+	if e is InputEventMouseButton and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT: click_held=false
 	if reconnecting or leaving:
 		if e is InputEventKey and e.pressed and e.physical_keycode==KEY_ESCAPE: action("home")
 		elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT: hud.click()
@@ -554,21 +583,30 @@ func _input(e):
 			training()
 			game.s.passive=frozen
 		elif key==KEY_F6 and not hud.menu: showroom()
-		elif key==KEY_F11:
-			var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif key==KEY_F11: action("fullscreen")
 		elif key==KEY_ESCAPE:
 			var p=game.s.party.get(my_id())
-			if hud.connecting or hud.menu: action("cancel")
+			if hud.panel!="": hud.panel=""
+			elif hud.connecting or hud.menu: action("cancel")
 			elif p!=null and p.get("store",false): action("use")
 			else: hud.menu=true
+			pending=0
+			hud.targets.clear()
 		elif hud.connecting:
 			if key==KEY_ENTER: action("join")
 			elif key==KEY_BACKSPACE: hud.ip=hud.ip.left(-1)
 			elif key==KEY_V and e.ctrl_pressed: hud.ip=DisplayServer.clipboard_get().strip_edges().left(40)
 			elif e.unicode>0 and char(e.unicode) in "0123456789.#ABCDEFabcdef" and hud.ip.length()<40:
 				hud.ip+=char(e.unicode)
-		elif not hud.menu:
+		elif not hud.menu and not hud.inspect:
+			if key in [KEY_M,KEY_J] and hud.panel!="settings" and not game.s.party.get(my_id(),{}).get("store",false):
+				if key==KEY_M and (game.s.hub or game.s.practice): return
+				var next="map" if key==KEY_M else "stats"
+				hud.panel="" if hud.panel==next else next
+				hud.targets.clear()
+				pending=0
+				return
+			if hud.panel!="": return
 			if key==KEY_E: action("use")
 			if key==KEY_ENTER and game.s.hub: action("start")
 			if key in [KEY_1,KEY_2,KEY_3,KEY_4]: action("select" if game.s.hub else "pick",key-KEY_1)
@@ -576,21 +614,22 @@ func _input(e):
 			if key==KEY_Q: pending|=8
 			if key==KEY_R: pending|=16
 	if e is InputEventMouseButton and e.pressed:
+		if hud.inspect and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			hud.scroll+=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+			return
 		if e.button_index==MOUSE_BUTTON_LEFT:
-			if not hud.targets.is_empty():
-				hud.click()
-				last_click=Time.get_ticks_msec()
-			else: pending|=1
-		elif e.button_index==MOUSE_BUTTON_RIGHT: pending|=2
+			click_held=hud.click() or hud.blocks()
+			if not click_held: pending|=1
+		elif e.button_index==MOUSE_BUTTON_RIGHT and not hud.blocks(): pending|=2
 
 func sample():
 	var move=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	move=move.rotated(-arena.yaw)
 	var mask=pending
 	if args.has("fixture"): move=Vector2.ZERO
-	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Time.get_ticks_msec()-last_click>220: mask|=1
+	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not click_held: mask|=1
 	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): mask|=2
-	if hud.menu or hud.inspect:
+	if hud.blocks():
 		move=Vector2.ZERO
 		mask=0
 	var mouse=get_viewport().get_mouse_position()
@@ -606,7 +645,10 @@ func sample():
 	if testing and args.has("client") and not args.has("fixture") and not game.s.foes.is_empty():
 		mask=1
 		aim=game.s.foes.values()[0].p
+	arena.cursor_point=game.limit(aim)
+	arena.target_lock=best<1.
 	if mode=="client":
+		if hud.blocks(): edge.clear()
 		if pending and mask!=0:
 			sent_edge+=1
 			edge={mask=pending,until=timer+.14}
@@ -663,7 +705,7 @@ func _physics_process(dt):
 				s.party[id].p=game.slide(game.gate_pos(d))
 			game.inputs[1]={move=Run.DIR[d],aim=Vector2.ZERO,mask=0}
 			break
-	if not game.s.hub and not (mode=="solo" and hud.menu):
+	if not game.s.hub and not (mode=="solo" and hud.blocks() and not game.s.party.get(1,{}).get("store",false)):
 		var was_unlocked=game.s.unlocked
 		game.tick(dt)
 		if mode=="server":
@@ -682,10 +724,13 @@ func _physics_process(dt):
 
 func _process(dt):
 	hud.time+=dt
+	hud.millis=lerpf(hud.millis,dt*1000.,minf(1.,dt*6.))
 	if reconnecting:
 		hud.queue_redraw()
 		return
-	hud.inspect=Input.is_physical_key_pressed(KEY_TAB)
+	hud.inspect=Input.is_physical_key_pressed(KEY_TAB) and not game.s.hub and not hud.menu and hud.panel=="" and not hud.connecting and not game.s.party.get(my_id(),{}).get("store",false)
+	arena.cursor_enabled=not hud.blocks() and not game.s.hub and not game.s.arrival and game.s.party.get(my_id(),{}).get("hp",0)>0
+	arena.shake_strength=prefs.shake*.01
 	arena.viewer=my_id()
 	arena.interpolate=mode=="client"
 	arena.update(game.s,dt)
@@ -730,6 +775,7 @@ func shutdown():
 	get_tree().quit()
 
 func play(k):
+	if k=="pickup": k="click"
 	if k in ["spark","miss","gore"]: k+=str(randi()%3)
 	if muted or not sounds.has(k) or get_child_count()>20: return
 	var speaker=AudioStreamPlayer.new()

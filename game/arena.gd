@@ -13,6 +13,10 @@ var interpolate=false
 var bloodstains=[]
 var yaw=0.0
 var shake=0.
+var shake_strength=.8
+var cursor_enabled=false
+var cursor_point=Vector2.ZERO
+var target_lock=false
 
 func xyz(v,y=0.0):
 	return Vector3(v.x,y+Layout.height(game.s.kind,v),v.y)
@@ -24,7 +28,7 @@ func ground(mouse):
 	var a=cam.project_ray_origin(mouse)
 	var b=cam.project_ray_normal(mouse)
 	var pt=a-b*(a.y/b.y)
-	pt=a-b*((a.y-Layout.height(game.s.kind,Vector2(pt.x,pt.z)))/b.y)
+	for i in (9 if game.s.kind==4 else 1): pt=a-b*((a.y-Layout.height(game.s.kind,Vector2(pt.x,pt.z)))/b.y)
 	return Vector2(pt.x,pt.z)
 
 func _ready():
@@ -126,8 +130,8 @@ func pose(r,m,dt,snap):
 func update(s,dt):
 	clock+=dt
 	shake=maxf(0,shake-dt*.89)
-	cam.h_offset=shake*sin(clock*123)
-	cam.v_offset=shake*.62*cos(clock*92)
+	cam.h_offset=shake*shake_strength*sin(clock*123)
+	cam.v_offset=shake*shake_strength*.62*cos(clock*92)
 	var changed=serial!=s.serial
 	if changed: build(s)
 	var focused=s.arrival or s.hub
@@ -145,11 +149,15 @@ func update(s,dt):
 		for entry in screens:
 			var hidden=false
 			for actor in s.party.values()+s.foes.values():
+				if actor.get("offline",false) or actor.hp<=0: continue
 				var diff=(entry[1]-actor.p).rotated(yaw)
 				if absf(diff.x)<1.17 and diff.y>.15 and diff.y<4.2:
 					hidden=true
 					break
-			entry[0].scale.y=lerpf(entry[0].scale.y,.13 if hidden else 1.,minf(1,dt*22))
+			if entry.size()==2: entry.append(entry[0].find_children("*","GeometryInstance3D",true,false))
+			for part in entry[2]:
+				part.transparency=lerpf(part.transparency,.70 if hidden else 0.,1.-exp(-dt*13.))
+				if part.transparency<.002: part.transparency=0.
 		for v in boxes.keys():
 			if not v in s.crates:
 				boxes[v].queue_free()
