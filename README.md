@@ -2,11 +2,11 @@
 
 Кооперативный 3D-рогалик для 1–4 игроков.
 
-**[Скачать игру для Windows x64 · Альфа 01 · ZIP, 66 МБ](https://github.com/nikita-i-sych/godot-game/releases/download/v0.1.0-alpha.1/Ash-and-Oath-Alpha-Windows-x64.zip)**
+**[Скачать игру для Windows x64 · Альфа 02 · ZIP, 66 МБ](https://github.com/nikita-i-sych/godot-game/releases/download/v0.1.0-alpha.2/Ash-and-Oath-Alpha2-Windows-x64.zip)**
 
-Войдите в GitHub под учётной записью с доступом к репозиторию. Распакуйте весь архив и запустите `Ash.exe`. Оставьте `Ash.pck` рядом. Для игры устанавливать Godot не нужно.
+Распакуйте весь архив и запустите `Ash.exe`. Оставьте `Ash.pck` рядом. Для игры устанавливать Godot не нужно.
 
-[Страница релиза](https://github.com/nikita-i-sych/godot-game/releases/tag/v0.1.0-alpha.1) · [Как пригласить друзей](game/PLAY_RU.txt)
+[Страница релиза](https://github.com/nikita-i-sych/godot-game/releases/tag/v0.1.0-alpha.2) · [Как пригласить друзей](game/PLAY_RU.txt)
 
 ## Разработка
 
@@ -15,6 +15,8 @@
 - [Сборка, совместная игра и тесты](game/README.md)
 - [Сцена ArtBenchmark и сборка для Windows](game/forge/ink/README.md)
 - [Исходники моделей и скрипты Blender](art/)
+
+В хабе подойдите к фигуре и нажмите E. Ведущий запускает отсчёт у врат или через Enter. Настройки открываются через Esc. M показывает карту, Tab открывает снаряжение, J выводит статистику. Если связь оборвалась, дождитесь переподключения или нажмите «Вернуться в отряд» после перезапуска. При выходе ведущего сессия завершается.
 
 ## Работа с репозиторием
 
