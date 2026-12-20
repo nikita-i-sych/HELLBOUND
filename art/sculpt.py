@@ -12,7 +12,7 @@ rng=np.random.default_rng(42)
 # Each region of the painted palette is 128 texels. Grain, pitting, scuffs,
 # seam darkening and colour variation are baked into the diffuse maps.
 steel,edge,black,gabardine,red,hide,bronze,ash,ochre,oak,fur,ivory,violet,linen,navy,ember=range(16)
-palette=['918681','beb1a0','1b1617','413539','81231c','68432f','a37b52','5e5554','9a7046','5b402c','d46c28','e7c499','896b98','b69971','332831','d25e2f']
+palette=['89889a','beb1a0','1b1617','3e3147','9e251d','66372a','c28745','5e5554','9a7046','5b402c','df6928','e7c499','896b98','b69971','332831','ff8126']
 def swatch(id):
     y,x=np.mgrid[0:128,0:128]
     def noise(s): return rng.normal(size=(128//s,128//s)).repeat(s,0).repeat(s,1)
@@ -29,7 +29,18 @@ def swatch(id):
         if id==oak or id==ochre: n+=.088*np.sin(x*1.25+np.sin(.12*y))
     n-=.20*(1-y/127)**4+.15*(y/127)**8
     dirt=np.clip(-noise(8)*.65-noise(4)*.45-noise(2)*.55-.9,0,1)
-    return np.clip(col*(1+n[:,:,None])-dirt[:,:,None]*[.06,.08,.08],.012,1)
+    # Dry gouache: broken diagonal ribbons, cool low values, warm impasto flecks.
+    wash=np.zeros_like(n)
+    for _ in range(84):
+        u=x-rng.uniform(-8,136); v=y-rng.uniform(-5,133)
+        stroke=(u+v*rng.uniform(.25,1.15))/rng.uniform(1,6)
+        tip=1-(v/rng.uniform(6,23))**2
+        mask=np.abs(stroke)+.11*np.sin(u*2.7+v*.85)<tip
+        wash+=mask*rng.uniform(-.24,.27)
+    n=n*.73+wash+.063*np.cos(y*.11+x*.053)
+    undertone=np.maximum(-n,0)[:,:,None]*[.009,.007,.084]
+    light=np.maximum(n-.18,0)[:,:,None]*[.19,.114,.036]
+    return np.clip(col*(1+n[:,:,None])+undertone+light-dirt[:,:,None]*[.06,.08,.08],.012,1)
 def image(name,arr):
     h,w,_=arr.shape
     im=bpy.data.images.new(name,w,h,alpha=False)
@@ -190,6 +201,30 @@ def knight():
 
 def export(name,fn):
     reset(); fn()
+    # Preserve bind transforms and contact points. Push silhouette away
+    # from the local shoulder, grip and hood pivots, not the global origin.
+    heavy=name in ('Warden','Reaver','Regent')
+    for key,ids in skin.items():
+        anchor=V(xyz(bones[key][1]))
+        for i in ids:
+            v=V(vertices[i])-anchor
+            if key=='Head':
+                v.x*=1.125 if name!='Ronin' else 1.09
+                v.y*=1.085
+                v.z*=1.075
+            if key.startswith('Arm') and v.z>-.13:
+                v.x*=1.38 if heavy else 1.2
+                v.y*=1.22 if heavy else 1.11
+                v.z*=1.14
+            if key.startswith('Grip') and name!='Bishop' and v.length>.16:
+                v*=1.14 if heavy else 1.085
+            if key=='Mantle':
+                v.x*=1.20
+                v.y+=.138*v.x-.075*v.z
+            if key=='Spine':
+                v.x*=1.105
+                v.y*=1.084
+            vertices[i]=tuple(anchor+v)
     data=bpy.data.meshes.new(name)
     data.from_pydata(vertices,[],polys); data.update()
     uv=data.uv_layers.new(name='Atlas')
