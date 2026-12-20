@@ -41,6 +41,8 @@ func check_game():
 	await RenderingServer.frame_post_draw
 	assert(scene.game.s.party[1].hero==2 and scene.game.s.hub)
 	press(scene,KEY_ENTER)
+	assert(scene.game.s.launch>0.)
+	for frame in 184: await physics_frame
 	await RenderingServer.frame_post_draw
 	assert(scene.game.s.arrival)
 	press(scene,KEY_SPACE)

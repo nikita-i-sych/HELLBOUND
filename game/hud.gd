@@ -17,6 +17,7 @@ var s
 var me
 var mouse
 var targets=[]
+var hovered={}
 var tooltip=""
 var time=0.0
 var inspect=false
@@ -85,6 +86,12 @@ func click():
 
 func button(x,y,w,h,txt,what,i=0,main=false):
 	var over=hit(x,y,w,h,what,i)
+	var key=what+str(i)
+	if over: hovered[key]=time
+	var glow=clampf(1.-(time-hovered.get(key,-1.))/.18,0.,1.)
+	if glow>0:
+		draw_texture_rect(halo,Rect2(x-30,y-18,w+60,h+36),false,Color(1.,.53,.21,.33*glow))
+		if over and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): y+=2
 	frame(x,y,w,h,"ebd8c9" if over else "9b8a7e","753321" if over else ("752515" if main else "1a1415fa"))
 	border(x+4,y+4,w-8,h-8,"c2ac9773")
 	label(x+w/2,y+h/2+7,txt,20,IVORY,1)
@@ -239,8 +246,8 @@ func map():
 		elif n==s.shop: label(pos.x,pos.y+5,"$",18,"ffd070",1,sans)
 		elif n==s.shrine: label(pos.x,pos.y+5,"+",18,"96fdd6",1,sans)
 	if s.arrival: return
-	label(1301,206,"Зачищено  %d / 10"%game.progress(),16,IVORY,1,sans)
-	if s.waves>1 and not s.room in s.done: label(1301,228,"Волна  %d / %d"%[s.wave,s.waves],14,MUTED,1,sans)
+	label(1301,206,"M    ·    Зачищено  %d / 10"%game.progress(),16,IVORY,1,sans)
+	if not s.foes.is_empty(): label(1301,228,"Врагов   %d"%s.foes.size(),14,MUTED,1,sans)
 
 func crowding(box):
 	if s.arrival or s.hub: return false
@@ -349,6 +356,7 @@ func store_screen(p):
 	for j in 4:
 		var i=s.goods[j]
 		var y=274+row*58
+		rect(223,y-4,954,53,"532d21ca" if Rect2(223,y-4,954,53).has_point(mouse) else "22171cc1")
 		relic(i,p.hero,240,y,46)
 		rim(240,y,46,46)
 		label(306,y+30,Run.FORGE[s.forge][p.hero] if i==8 else Run.PERK[i][0],22,IVORY)

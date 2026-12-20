@@ -613,9 +613,11 @@ func reward(m,killer=null):
 	for p in s.party.values():
 		if total>0 and p.slot in pool:
 			grant(p,(118. if boss else 5.)*(1.+.45*(living()-1))*pool[p.slot]/total)
-		if boss and p.hp>0: buff(p,RELICS[s.loc-1])
+		if boss and p.hp>0:
+			buff(p,RELICS[s.loc-1])
+			restore(p,.32*p.maxhp)
 	drop(m.p,0,55 if boss else (9 if m.elite else rng.randi_range(2,5)))
-	if not boss and (rng.randf()<.092 or m.captain): drop(m.p,1,1)
+	if not boss and (rng.randf()<(.092+.027*(living()-1)) or m.captain): drop(m.p,1,1)
 	if s.foes.is_empty():
 		if not s.reserve.is_empty(): return
 		if s.room!=s.boss and s.wave<s.waves:
@@ -641,11 +643,13 @@ func damage(m,amount,p=null,proc=true,impact=0.0):
 		p.hits+=1
 		crit=rng.randf()<p.crit or 27 in p.items and p.hits%5==0
 		if p.reprisal:
+			fx("critical",m.p,"ffd994",1.3,.27)
 			p.reprisal=false
 			amount*=2.
 		if 19 in p.items and m.stun>.2:
 			amount*=1.43
 			m.rupture=2.8
+			fx("spark",m.p,"ffb541",.84,.22,p.dir)
 		if 23 in p.items and m.marked>0 and m.arc<=0:
 			m.arc=.75
 			amount+=29.
@@ -722,8 +726,10 @@ func hurt(p,amount,attacker,magic=false):
 	var taken=minf(p.hp,amount*maxf(.45,p.ward if magic else p.guard)*(1+0.046*depth()))
 	p.hp-=taken
 	p.stats.taken+=taken
-	p.inv=0.42
-	if 34 in p.items: p.cd[4]=maxf(0,p.cd[4]-taken*.11)
+	p.inv=.53 if p.hero!=0 else .42
+	if 34 in p.items and p.cd[4]>0:
+		fx("number",p.p,"bdadff",1.,.51,Vector2.ZERO,"R  −%.1f"%minf(p.cd[4],taken*.11))
+		p.cd[4]=maxf(0,p.cd[4]-taken*.11)
 	if 28 in p.items:
 		area(p,p.p,2.62,36.,.18)
 		fx("ring",p.p,"ff6022",2.62)
@@ -849,10 +855,11 @@ func pass_gate():
 			return
 
 func shoot(owner,pos,dir,speed,amount,c,pierce=false,hostile=false,style=0,wait=0.):
-	if s.shots.size()>=108: return
+	if s.shots.size()>=108: return false
 	uid+=1
 	if not hostile and owner in s.party: speed*=s.party[owner].missile
 	s.shots.append({id=uid,owner=owner,p=pos,v=dir*speed,dmg=amount,c=c,pierce=pierce,enemy=hostile,hit=[],life=2.2,style=style,delay=wait})
+	return true
 
 func area(p,pos,r,amount,stun=0.0,angle=-1.1,impact=0.0):
 	breakable(pos,r)
@@ -960,8 +967,7 @@ func invoke(id,p):
 	Relics.cast(self,id,p,p.act,d)
 	match p.act:
 		0:
-			shoot(id,p.p,d,17.,30,c)
-			s.shots.back().magic=true
+			if shoot(id,p.p,d,17.,30,c): s.shots.back().magic=true
 			fx("cast",p.p,c,1.,.22,d,str(id))
 		1:
 			fx("lance",p.p,"cd83ff",1.,.33,p.p+d*18.,str(id))
@@ -1029,6 +1035,12 @@ func step_player(id,p,dt):
 	var move=inp.move
 	var aim=inp.aim
 	var mask=inp.mask
+	if inp.get("blocked",false):
+		p.queued=-1
+		p.charge=0.
+		aim=p.p+p.dir
+		mask=0
+		move=Vector2.ZERO
 	offer(p)
 	p.buffer-=dt
 	if p.buffer<=0: p.queued=-1
@@ -1202,7 +1214,8 @@ func step_shots(dt):
 						if 37 in s.party[b.owner].items and b.hit.size()<3:
 							for target in s.foes.values():
 								if target.id not in b.hit and b.p.distance_to(target.p)<5.4:
-									b.v=b.p.direction_to(target.p)*20.
+									b.v=b.p.direction_to(target.p)*20.*s.party[b.owner].missile
+									fx("link",b.p,"efbe71",.55,.18,target.p)
 									b.life=.45
 									b.dmg*=.72
 									break
@@ -1224,6 +1237,7 @@ func enemy(m,dt):
 	m.stun=maxf(0,m.stun-dt)
 	m.walk=false
 	if m.poison>0 and not s.foes.has(m.seal):
+		if floor(m.poison*2.)!=floor((m.poison-dt)*2.): fx("spark",m.p,"92df39",.48,.24,Vector2.UP)
 		m.poison-=dt
 		wound(m,m.dot*dt,s.party.get(m.get("dot_owner",0)))
 		if m.hp<=0:

@@ -34,8 +34,7 @@ var established=false
 var leaving=false
 var session_file="user://party.cfg"
 var retry_count=0
-var departing=false
-var last_hub=true
+var previous_frame=0
 
 func remember():
 	resume_data={address=address,invite=invitation,key=identity}
@@ -80,7 +79,6 @@ var exhibition=false
 var campaign=null
 var picked=0
 var args=OS.get_cmdline_user_args()
-var last_click=0
 var net_time=0.0
 
 func _ready():
@@ -91,7 +89,7 @@ func _ready():
 	else: prefs.restore()
 	if args.has("recoverfixture") and not args.has("server"): session_file="user://test-party-"+str(int(test_pin().left(6).hex_to_int()))+".cfg"
 	restore_identity()
-	if not testing and FileAccess.file_exists("user://attempt.txt"):
+	if not testing and not args.has("isolated") and FileAccess.file_exists("user://attempt.txt"):
 		game.s.run=maxi(1,FileAccess.get_file_as_string("user://attempt.txt").to_int())
 		game.s.unlocked=FileAccess.file_exists("user://oath.txt")
 	game.join(1)
@@ -315,7 +313,7 @@ func monitor():
 			peer.disconnect_peer(id)
 	for slot in last_input.keys():
 		var age=timer-last_input[slot]
-		if age>.35: game.inputs.erase(slot)
+		if age>.35: game.inputs[slot]={move=Vector2.ZERO,aim=game.s.party[slot].p,mask=0,blocked=true}
 		if age>3.5:
 			var id=slots.find_key(slot)
 			if id!=null:
@@ -357,13 +355,14 @@ func offline():
 	hud.menu=false
 	hud.connecting=false
 	hud.panel=""
+	game.s.launch=0.
 	seen=0
 
 func return_home(msg=""):
 	offline()
 	game=Run.new()
 	game.join(1)
-	if not testing and FileAccess.file_exists("user://attempt.txt"):
+	if not testing and not args.has("isolated") and FileAccess.file_exists("user://attempt.txt"):
 		game.s.run=maxi(1,FileAccess.get_file_as_string("user://attempt.txt").to_int())
 		game.s.unlocked=FileAccess.file_exists("user://oath.txt")
 	arena.game=game
@@ -506,12 +505,13 @@ func request(what:String,i:int):
 	if mode=="server" and what in ["select","use","buy"]: game.command(slots.get(multiplayer.get_remote_sender_id(),0),what,i)
 
 @rpc("any_peer","call_remote","unreliable_ordered",2)
-func control(move:Vector2,aim:Vector2,mask:int,seq:int,press:int):
+func control(move:Vector2,aim:Vector2,mask:int,seq:int,press:int,blocked:bool):
 	var id=slots.get(multiplayer.get_remote_sender_id(),0)
 	if mode=="server" and game.s.party.has(id) and move.is_finite() and aim.is_finite() and move.length_squared()<=4. and aim.length_squared()<=100000.:
 		last_input[id]=timer
-		game.inputs[id]={move=move.limit_length(),aim=game.limit(aim),mask=mask&3}
-		if seq>accepted_edge.get(id,0):
+		game.inputs[id]={move=move.limit_length(),aim=game.limit(aim),mask=mask&3,blocked=blocked}
+		if blocked: edge.erase(id)
+		if not blocked and seq>accepted_edge.get(id,0):
 			accepted_edge[id]=seq
 			edge[id]=edge.get(id,0)|(press&31)
 
@@ -525,6 +525,13 @@ func broadcast():
 	var state=game.s.duplicate()
 	state.erase("saved")
 	state.erase("reserve")
+	# Contributions, AI paths, hit history and steering are authority-only.
+	state.foes=state.foes.duplicate()
+	for id in state.foes:
+		var compact=state.foes[id].duplicate()
+		for key in ["credit","repath","way","dot","dot_owner","salvo","arc","cd","kick"]:
+			compact.erase(key)
+		state.foes[id]=compact
 	var data=var_to_bytes(state).compress(FileAccess.COMPRESSION_DEFLATE)
 	sequence+=1
 	for offset in range(0,data.size(),SEGMENT):
@@ -547,6 +554,7 @@ func snapshot(serial:int,offset:int,last:bool,chunk:PackedByteArray):
 	var state=bytes_to_var(bytes)
 	if state is Dictionary and state.party.has(my_id()):
 		if reconnecting or state.serial!=game.s.serial or state.hub!=game.s.hub:
+			if state.hub and hud.panel=="map": hud.panel=""
 			pending=0
 			hud.menu=false
 			edge.clear()
@@ -557,7 +565,7 @@ func snapshot(serial:int,offset:int,last:bool,chunk:PackedByteArray):
 		status=""
 
 func save_run():
-	if testing or mode=="client": return
+	if testing or mode=="client" or args.has("isolated"): return
 	var file=FileAccess.open("user://attempt.txt",FileAccess.WRITE)
 	if file: file.store_string(str(game.s.run))
 	if game.s.unlocked:
@@ -576,14 +584,14 @@ func _input(e):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var key=e.physical_keycode
-		if key==KEY_F7 and not hud.connecting: training()
+		if key==KEY_F7 and not hud.blocks(): training()
 		elif key==KEY_F8 and game.s.practice: game.s.passive=not game.s.passive
 		elif key==KEY_F5 and game.s.practice:
 			var frozen=game.s.passive
 			training()
 			training()
 			game.s.passive=frozen
-		elif key==KEY_F6 and not hud.menu: showroom()
+		elif key==KEY_F6 and not hud.blocks(): showroom()
 		elif key==KEY_F11: action("fullscreen")
 		elif key==KEY_ESCAPE:
 			var p=game.s.party.get(my_id())
@@ -627,11 +635,12 @@ func sample():
 	var move=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	move=move.rotated(-arena.yaw)
 	var mask=pending
-	if args.has("fixture"): move=Vector2.ZERO
+	if args.has("fixture"): move=get_meta("test_move",Vector2.ZERO)
 	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not click_held: mask|=1
 	if not args.has("fixture") and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): mask|=2
 	if game.s.hub: mask=0
 	if hud.blocks():
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): click_held=true
 		move=Vector2.ZERO
 		mask=0
 	var mouse=get_viewport().get_mouse_position()
@@ -655,8 +664,8 @@ func sample():
 			sent_edge+=1
 			edge={mask=pending,until=timer+.14}
 		if timer>=edge.get("until",0.): edge.clear()
-		if my_id()!=0 and not reconnecting: control.rpc_id(1,move,aim,mask&3,sent_edge,edge.get("mask",0))
-	else: game.inputs[1]={move=move,aim=aim,mask=mask}
+		if my_id()!=0 and not reconnecting: control.rpc_id(1,move,aim,mask&3,sent_edge,edge.get("mask",0),hud.blocks())
+	else: game.inputs[1]={move=move,aim=aim,mask=mask,blocked=hud.blocks()}
 	pending=0
 
 func _physics_process(dt):
@@ -716,6 +725,7 @@ func _physics_process(dt):
 				if id!=1: game.inputs[id].mask&=3
 		if game.s.hub:
 			hud.menu=false
+			hud.panel=""
 			last_input.clear()
 			edge.clear()
 		if game.s.hub or not was_unlocked and game.s.unlocked: save_run()
@@ -727,7 +737,9 @@ func _physics_process(dt):
 
 func _process(dt):
 	hud.time+=dt
-	hud.millis=lerpf(hud.millis,dt*1000.,minf(1.,dt*6.))
+	var now=Time.get_ticks_usec()
+	if previous_frame>0: hud.millis=lerpf(hud.millis,(now-previous_frame)/1000.,minf(1.,dt*6.))
+	previous_frame=now
 	if reconnecting:
 		hud.queue_redraw()
 		return

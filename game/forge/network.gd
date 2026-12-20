@@ -10,6 +10,8 @@ var buyer=0
 var fallen=0
 var leaving=0
 var server=false
+var asked=false
+var countdown=false
 
 func _initialize():
 	call_deferred("start")
@@ -39,6 +41,9 @@ func host(s):
 	match phase:
 		0:
 			if s.party.size()!=4 or total<2.6: return
+			if s.party[2].hero!=2 or s.party[3].hero!=1: return
+			for guest in [2,3,4]:
+				if s.party[guest].p.rotated(PI/4).y>=2.1: return
 			var heroes=[]
 			for p in s.party.values():
 				if p.hero in heroes: return
@@ -46,7 +51,9 @@ func host(s):
 			buyer=s.party.keys()[1]
 			fallen=s.party.keys()[2]
 			leaving=s.party.keys()[3]
-			scene.action("start")
+			print("NET HUB moved and swapped")
+			s.party[1].p=scene.game.PORTAL.rotated(-PI/4)
+			scene.action("use")
 			next()
 		1:
 			if s.arrival or s.tm<.7: return
@@ -113,7 +120,15 @@ func client(s):
 	var role=s.party.keys().find(id)
 	match phase:
 		0:
-			if not s.hub:
+			if s.hub:
+				if s.launch>0: countdown=true
+				scene.set_meta("test_move",Vector2.UP.rotated(-PI/4) if s.party[id].p.rotated(PI/4).y>1.82 else Vector2.ZERO)
+				if s.party.size()==4 and not asked and id in [2,3]:
+					if id==2 or s.party[2].get("swap",-1)==2:
+						scene.action("select",2 if id==2 else 1)
+						asked=true
+			elif countdown:
+				scene.set_meta("test_move",Vector2.ZERO)
 				scene.pending=4
 				next()
 		1:
