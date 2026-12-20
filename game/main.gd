@@ -49,6 +49,8 @@ var net_time=0.0
 
 func _ready():
 	testing=args.has("photo") or args.has("server") or args.has("client") or args.has("battle") or args.has("team")
+	if not testing and not args.has("isolated"):
+		preload("res://profile_migration.gd").run()
 	if not testing and FileAccess.file_exists("user://attempt.txt"):
 		game.s.run=maxi(1,FileAccess.get_file_as_string("user://attempt.txt").to_int())
 		game.s.unlocked=FileAccess.file_exists("user://oath.txt")

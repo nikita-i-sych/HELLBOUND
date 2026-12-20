@@ -1,4 +1,4 @@
-Прах и Клятва  ·  ArtBenchmark
+HELLBOUND  ·  ArtBenchmark
 Godot 4.7.2  /  Forward+  /  Windows x64
 
 Распакуйте архив целиком и запустите ArtBenchmark.exe. Оставьте

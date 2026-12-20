@@ -134,7 +134,7 @@ func hub():
 	rect(0,0,1440,810,"0d060980")
 	rect(0,0,1440,185,"0b05084d")
 	label(720,42,"О Б Щ И Й   Х А Б      /      З А Б Е Г   %02d"%s.run,15,GOLD,1,sans)
-	label(720,112,"ПРАХ  И  КЛЯТВА",64,"e9d8c8",1)
+	label(720,112,ProjectSettings.get_setting("application/config/name"),64,"e9d8c8",1)
 	ornament(137,266)
 	label(720,171,s.summary if s.summary!="" else "Выберите героя для спуска",23,IVORY,1)
 	for h in 4:
