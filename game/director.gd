@@ -1,37 +1,18 @@
 extends RefCounted
 
-# Server only. Costs are spent per reinforcement, never on a dead player's slot.
-const COST=[2,3,5,3,5]
+# One deployment. Difficulty changes the composition as well as the headcount.
 static func plan(g):
 	var s=g.s
-	var cleared=s.done.size()
-	var live=g.living()
-	var ranged=0
-	for p in s.party.values():
-		if p.hp>0 and not p.offline and p.hero>=2: ranged+=1
-	var tier=mini(9,cleared+g.depth()+int(s.wave/2.)+mini(3,int((s.run-1)/2.)))
-	var budget=(11 if s.oath else 8)+mini(tier,8)+4*(live-1)+s.wave
-	var units=[]
-	var recipe=[[0,1,0],[3,0,1],[2,1,0],[4,0,3],[2,4,0],[3,1,3],[4,2,1]]
-	var base=recipe[(s.wave+cleared+s.kind-1)%recipe.size()]
-	if ranged>0 and s.wave%2==0: units.append(3)
-	elif live>ranged and tier>=3: units.append(1)
-	for k in units: budget-=COST[k]
-	for k in base:
-		if budget>=COST[k]:
-			units.append(k)
-			budget-=COST[k]
-	while budget>=2 and units.size()<6+(live-1)*2:
-		var k=g.rng.randi_range(0,4)
-		if COST[k]>budget or units.count(k)>=(1 if k in [2,4] else 2): k=0
-		budget-=COST[k]
-		units.append(k)
-	if s.wave==s.waves:
-		units[0]=[2,3,1,4,0,2,3,0,1][s.kind]
-		units.append(0)
-	s.reserve=units.slice(ceili(units.size()*.58)) if units.size()>3 else []
-	s.delay=4.8+.65*live
-	deploy(g,units.slice(0,units.size()-s.reserve.size()),tier,cleared,s.wave==s.waves)
+	var cleared=g.progress()
+	var live=maxi(1,g.living())
+	var tier=mini(10,cleared+g.depth()+mini(3,int((s.run-1)/2.)))
+	var count=12+4*(live-1)+tier+(4 if s.oath else 0)
+	var units=[[2,3,1,4,0,2,3,0,1][s.kind]]
+	var ranged=s.party.values().any(func(p): return not p.offline and p.hp>0 and p.hero>=2)
+	var deck=[0,1,0,3,2,0,3 if ranged else 1,4,0,1,2,0]
+	var offset=g.rng.randi_range(0,deck.size()-1)
+	for j in count-1: units.append(deck[(j+offset)%deck.size()])
+	deploy(g,units,tier,cleared,true)
 
 static func deploy(g,units,tier,cleared,finale=false):
 	var s=g.s
@@ -45,26 +26,16 @@ static func deploy(g,units,tier,cleared,finale=false):
 			m.elite=2
 			m.maxhp=(448+cleared*31)*(1.+(g.living()-1)*.62)*(1.+g.depth()*.13)
 			m.hp=m.maxhp
-		elif i==0 and (s.oath or tier>=3 and (s.wave+cleared)%2==0):
+		elif i%11==0 and (s.oath or tier>=3):
 			m.elite=1+(tier+s.wave)%2
 			m.maxhp*=1.28
 			m.hp=m.maxhp
-		g.fx("ring",v,"c25131",.83,.52)
+		g.fx("spawn",v,"c25131",1.24,.72)
 
 static func advance(g,dt):
 	var s=g.s
 	if s.room in s.done: return
-	if not s.reserve.is_empty():
-		s.delay-=dt
-		if s.delay<=0 or s.foes.is_empty():
-			deploy(g,s.reserve,s.done.size()+g.depth(),s.done.size())
-			s.reserve=[]
-	if s.foes.is_empty():
-		for p in s.party.values():
-			if p.hp>0 and not p.offline and (p.pending>0 or not p.picks.is_empty()): return
-		s.next_wave-=dt
-		if s.next_wave<=0 and s.wave<s.waves: g.wave()
-		return
+	if s.foes.is_empty(): return
 	s.heat-=dt
 	if s.heat<=0:
 		s.heat=4.25
@@ -147,6 +118,8 @@ static func windup(g,m,p,reach):
 			if ally.hp<=0 or ally.offline: continue
 			g.zone(m.id,"eruption",ally.p,2.1 if k==5 else 1.77,1.27)
 			if k==5: g.zone(m.id,"eruption",g.limit(ally.p+ally.motion*.62),1.75,1.62)
+	if m.pattern==1:
+		m.dir=m.p.direction_to(p.p+p.motion*minf(.54,p.p.distance_to(m.p)*.085))
 	m.wind=[.54,.66,.92,.62,.86,1.04][k]-.08*(m.tier-1)
 	m.duration=m.wind
 
@@ -181,7 +154,7 @@ static func signature(g,m,p):
 
 static func resolve(g,m,reach):
 	var k=m.k
-	var amount=[10,9,22,14,15,28][k]
+	var amount=[10,9,22,14,15,23][k]
 	m.anim=.32
 	m.state="rest"
 	m.rest=[.48,.29,.88,.62,.53,.78][k]
@@ -192,10 +165,14 @@ static func resolve(g,m,reach):
 				if m.p.distance_to(ally.p)<reach and sight(g.s,m.p,ally.p): g.hurt(ally,amount,m.id)
 			g.fx("smash" if k in [2,5] else "ring",m.p,"ff382b",reach,.37)
 		1,2:
-			var count=1 if k==1 else (5+m.tier*2 if m.pattern==1 else 12+m.tier*2)
-			for i in count:
-				var turn=(i-(count-1)*.5)*.212 if m.pattern==1 else i*TAU/count
-				g.shoot(m.id,m.p,m.dir.rotated(turn),7.6 if m.pattern==1 else 5.2,amount*.79,"ff5626",false,true)
+			var count=(3 if m.elite else 1) if k==1 else (5+m.tier*2 if m.pattern==1 else 12+m.tier*2)
+			for volley in (2 if k==5 and m.tier>=2 or m.elite else 1):
+				for i in count:
+					if m.pattern==2 and (i+volley)%5 in [0,1]: continue
+					var turn=(i-(count-1)*.5)*.24 if m.pattern==1 else i*TAU/count
+					var style=1+(m.id+m.phase+volley)%5
+					if count>3 and style==4: style=2
+					g.shoot(m.id,m.p,m.dir.rotated(turn+.17*volley),7.6 if m.pattern==1 else 5.2,amount*.79,"ff5626",false,true,style,volley*.39)
 		3: m.state="rush"
 	if k==4 and not m.ward:
 		# Support one wounded non-boss per incantation. The tether reveals the priest.
@@ -235,7 +212,9 @@ static func act(g,m,dt):
 		m.salvo-=dt
 		if m.salvo<=0:
 			m.salvo=2.4
-			for i in 10: g.shoot(m.id,m.p,Vector2.RIGHT.rotated(i*TAU/10.),4.6,13.,"f64535",false,true)
+			for i in 10:
+				if i%5==0: continue
+				g.shoot(m.id,m.p,Vector2.RIGHT.rotated(i*TAU/10.),4.6,13.,"f64535",false,true)
 		return
 	if m.state=="wind":
 		m.wind-=dt
@@ -246,7 +225,7 @@ static func act(g,m,dt):
 		m.walk=true
 		for p in g.s.party.values():
 			if p.p.distance_to(m.p)<(1.59 if k==5 else .96):
-				g.hurt(p,29 if k==5 else 15,m.id)
+				g.hurt(p,24 if k==5 else 15,m.id)
 		m.rest-=dt
 		if m.p.distance_to(m.target)<.1 or m.rest<=0:
 			m.state="rest"

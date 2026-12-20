@@ -8,7 +8,7 @@ const SKILL = [
 	["Комбо катаной","Парирование и ответ","Рывок","Сквозной выпад","Тысяча разрезов"],
 	["Выстрел","Сквозной болт","Перекат","Взрывная ловушка","Шквал болтов"],
 	["Сфера","Луч энергии","Телепорт","Воронка","Грозовая туча"]]
-const CD = [[0.56,2.4,2.5,6.0,23.0],[0.25,2.1,1.35,4.0,17.0],[0.42,2.6,1.7,5.0,17.0],[0.48,3.0,2.2,6.0,21.0]]
+const CD = [[.61,3.2,3.1,8.,29.],[.28,2.7,1.8,5.4,23.],[.46,3.4,2.2,6.6,24.],[.52,4.,2.8,8.,28.]]
 const COLORS = ["ffe3a2","ff5842","ffc24c","ca88ff"]
 const WORLDS = ["Кузни погибели","Склепы инея","Багровая бездна"]
 const TITLES = ["Привратник","Звонарь","Глашатай чумы","Костолом","Пепельный жрец","Пожиратель","Слепой палач","Пастырь","Чёрный герцог","Владыка печати"]
@@ -16,18 +16,18 @@ const DIR = [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]
 const GATES = [Vector2(0,-6),Vector2(10,0),Vector2(0,6),Vector2(-10,0)]
 const Relics=preload("res://relics.gd")
 const PERK = [
-	["Острый край","Урон +16%"],["Алое сердце","Здоровье +24 и лечение"],["Ритм охоты","Скорость атак +14%"],
-	["Каменная кожа","Входящий урон −9%"],["Знак ворона","Шанс крита +9%"],["Быстрый шаг","Скорость бега +8%"],
-	["Песочные часы","Откат навыков −10%"],["Жажда крови","Лечение за убийство +2"],
-	["Солнечная сталь","Оружие • урон +28%"],["Латы стража","Броня • защита +14%"],
+	["Острый край","Урон +8%"],["Алое сердце","Здоровье +16 и лечение"],["Ритм охоты","Скорость атак +8%"],
+	["Каменная кожа","Физический урон −7%"],["Знак ворона","Шанс крита +5%"],["Быстрый шаг","Скорость бега +0,3 м/с"],
+	["Песочные часы","Откат навыков −6%"],["Жажда крови","Лечение за убийство +1"],
+	["Солнечная сталь","Оружие • урон +18%"],["Латы стража","Броня • оба типа урона −10%"],
 	["Яд василиска","Атаки отравляют врагов"],["Сердце грозы","Крит бьёт по площади"],
-	["Сосуд жизни","Всем живым +35% ОЗ"],["Серп луны","Атаки лечат при крите"],
-	["Око тирана","Крит наносит +45% урона"],["Печать воли","Навыки на 22% сильнее"]]+Relics.LIST
+	["Сосуд жизни","Всем живым +25% ОЗ"],["Серп луны","Атаки лечат при крите"],
+	["Око тирана","Крит наносит +25% урона"],["Печать воли","Навыки на 12% сильнее"]]+Relics.LIST
 const FORGE = [
 	["Клинок титана","Катана рассвета","Арбалет гончей","Посох кометы"],
 	["Громовой меч","Катана молнии","Громобой","Посох грозы"],
 	["Палач","Катана крови","Шип охоты","Посох жатвы"]]
-const ENCHANT = ["Оружие • урон +28%","Темп +18%, крит +6%","Урон +14%, вампиризм +2"]
+const ENCHANT = ["Оружие • урон +18%","Темп +12%, крит +4%","Урон +8%, вампиризм +1"]
 const RELICS = [14,15,7,13,11,10,6,2,4,0]
 const Layout=preload("res://layout.gd")
 var nav
@@ -119,7 +119,7 @@ func available(h):
 func player(h):
 	var hp = [185.0,118.0,105.0,110.0][h]
 	return {hero=h,slot=0,offline=false,stats={dealt=0.,taken=0.,healed=0.,kills=0,deaths=0,revives=0,bosses=0},p=Vector2.ZERO,dir=Vector2.UP,hp=hp,maxhp=hp,cd=[0.0,0.0,0.0,0.0,0.0],
-		speed=[4.5,6.0,5.65,5.0][h],forge=-1,power=1.0,rate=1.0,guard=0.88 if h==0 else 1.0,crit=0.06,
+		speed=[4.5,6.0,5.65,5.0][h],forge=-1,power=1.0,rate=1.0,intellect=1.,ward=1.,missile=1.,magnet=2.15,pick_serial=0,guard=0.88 if h==0 else 1.0,crit=0.06,
 		mult=1.8,haste=1.0,skill=1.0,leech=0,items={},gold=0,xp=0,lv=1,need=48,
 		picks=[],pending=0,store=false,bought=[],blessed=false,combo=0,charge=0.0,inv=0.0,
 		revenant=true,hits=0,reprisal=false,origin=Vector2.ZERO,focus=Vector2.ZERO,stamp=0,windup=0.0,queued=-1,buffer=0.0,recover=0.0,locked=Vector2.UP,force=0.0,runup=0.0,rolled=0.0,combo_t=0.0,rammed=[],stop=0.0,stagger=0.0,motion=Vector2.ZERO,rage=0.0,parry=0.0,dash=0.0,velocity=Vector2.ZERO,walk=false,anim=0.0,act=0,flash=0.0}
@@ -262,6 +262,20 @@ func generate():
 	enter(0,-1)
 	notice("Мир %d   •   %s   /   %d" % [s.world,WORLDS[(s.world-1)%3],s.loc])
 
+func visible_rooms():
+	var result=[]
+	for i in s.rooms.size():
+		if i!=s.secret or s.discovered: result.append(i)
+	return result
+
+func map_mark(i):
+	if i==s.secret: return "?" if s.discovered else ""
+	if i!=s.room and i not in s.done and not s.done.any(func(n): return s.rooms[n].distance_to(s.rooms[i])<1.01) and s.rooms[s.room].distance_to(s.rooms[i])>1.01: return ""
+	if i==s.boss: return "☠"
+	if i==s.shop: return "$"
+	if i==s.shrine: return "+"
+	return ""
+
 func neighbor(i):
 	return s.rooms.find(s.rooms[s.room]+DIR[i])
 
@@ -299,7 +313,7 @@ func enter(n,side):
 	s.layout=s.saved[n].layout if n in s.saved else rng.randi()
 	s.kind=s.kinds[n]
 	s.wave=0
-	s.waves=1 if n in [s.boss,s.shop,s.shrine,s.secret] else 3+mini(3,int((progress()+1)/2.))
+	s.waves=1
 	s.reserve=[]
 	s.heat=2.3
 	s.cycle=0
@@ -363,9 +377,9 @@ func spawn_point():
 		var pos=Vector2(rng.randf_range(-s.half.x,s.half.x),rng.randf_range(-s.half.y,s.half.y))
 		if not slide(pos).is_equal_approx(pos): continue
 		var distance=nearest(pos).p.distance_to(pos)
-		var fitness=-absf(distance-8.)
+		var fitness=minf(distance,6.)+rng.randf()-(40. if distance<5. else 0.)
 		for m in s.foes.values():
-			if pos.distance_to(m.p)<1.9: fitness-=6
+			if pos.distance_to(m.p)<2.7: fitness-=10
 		if fitness>score:
 			best=pos
 			score=fitness
@@ -374,7 +388,7 @@ func spawn_point():
 func spawn(pos,k):
 	uid+=1
 	var scale_hp=(1.0+0.12*depth()+0.003*depth()*depth())
-	var hp=[138,96,196,93,126,3880][k]*scale_hp*(1.0+(living()-1)*(.79 if k==5 else .28))
+	var hp=[138,96,196,93,126,2820][k]*scale_hp*(1.0+(living()-1)*(.62 if k==5 else .28))
 	s.foes[uid]={id=uid,state="move",rest=0.,repath=0.,way=pos,seal=0,ward=false,captain=false,salvo=2.7,tier=1,arc=0.,rupture=0.,elite=0,duration=1.,p=slide(pos),k=k,hp=hp,maxhp=hp,dir=Vector2.DOWN,cd=rng.randf_range(0.7,1.6),wind=0.0,
 		target=pos,pattern=0,stun=0.0,poison=0.0,dot=0.0,flash=0.0,anim=0.0,walk=false,phase=0,stop=0.0,kick=Vector2.ZERO,marked=0.0,source=-1}
 
@@ -423,62 +437,157 @@ func offer(p):
 	if p.pending>0 and p.picks.is_empty():
 		Relics.choices(self,p)
 		p.pending-=1
+		p.pick_serial+=1
 
 func buff(p,i):
 	p.items[i]=p.items.get(i,0)+1
 	match i:
-		0: p.power+=0.16
+		0: p.power+=.08
 		1:
-			p.maxhp+=24
-			p.hp+=24
-		2: p.rate+=0.14
-		3: p.guard*=0.91
-		4: p.crit=minf(1,p.crit+0.09)
-		5: p.speed+=0.4
-		6: p.haste*=0.9
-		7: p.leech+=2
+			p.maxhp+=16
+			restore(p,16,p)
+		2: p.rate=minf(1.65,p.rate+.08)
+		3: p.guard=maxf(.45,p.guard*.93)
+		4: p.crit=minf(.42,p.crit+.05)
+		5: p.speed=minf(8.,p.speed+.3)
+		6: p.haste=maxf(.72,p.haste*.94)
+		7: p.leech=mini(3,p.leech+1)
 		8:
 			p.forge=s.forge
 			match s.forge:
-				0: p.power+=0.28
+				0: p.power+=.18
 				1:
-					p.rate+=0.18
-					p.crit+=0.06
+					p.rate=minf(1.65,p.rate+.12)
+					p.crit=minf(.42,p.crit+.04)
 				2:
-					p.power+=0.14
-					p.leech+=2
-		9: p.guard*=0.86
-		12: heal(0.35)
-		14: p.mult+=0.45
-		15: p.skill+=0.22
+					p.power+=.08
+					p.leech=mini(3,p.leech+1)
+		9:
+			p.guard=maxf(.45,p.guard*.90)
+			p.ward=maxf(.45,p.ward*.90)
+		12: heal(.25,p)
+		14: p.mult=minf(2.55,p.mult+.25)
+		15: p.skill+=.12
+		40: p.magnet=4.8
+		41: p.ward=maxf(.45,p.ward*.82)
+		42: p.intellect+=.16
+		43: p.missile+=.25
+	fx("number",p.p,"ffcc61",1.,.98,Vector2.ZERO,PERK[i][0])
 	fx("ring",p.p,"ffcc61",1.3)
 
-func heal(ratio):
-	for p in s.party.values():
-		if p.hp>0 and not p.offline:
-			p.hp=minf(p.maxhp,p.hp+ratio*p.maxhp)
-			fx("ring",p.p,"6cffa6",1.4)
+func sheet(p):
+	var h=p.hero
+	return {damage=[38.,17.,33.,30.][h]*p.power*(p.intellect if h==3 else 1.)*(1.55 if p.rage>0 else 1.),
+		reach=[3.14,2.45,46.2*p.missile,37.4*p.missile][h],rate=p.rate/CD[h][0],
+		physical=1.-maxf(.45,p.guard),magic=1.-maxf(.45,p.ward)}
 
-func reward(m):
+func grant(p,amount):
+	if s.practice: return
+	p.xp+=amount
+	while p.xp>=p.need:
+		p.xp-=p.need
+		p.lv+=1
+		p.need=40+12*p.lv
+		p.pending+=1
+
+func restore(p,amount,source=null):
+	if p.hp<=0 or p.offline: return
+	var actual=minf(amount,p.maxhp-p.hp)
+	if actual<=0: return
+	p.hp+=actual
+	if source!=null:
+		source.stats.healed+=actual
+		if source.slot!=p.slot: grant(source,actual*.2)
+	fx("number",p.p,"73ffac",1.,.58,Vector2.ZERO,"+"+str(ceili(actual)))
+
+func heal(ratio,source=null):
+	for p in s.party.values(): restore(p,ratio*p.maxhp,source)
+
+# Wire representation [id, type, floor position, toss velocity, amount, birth].
+func drop(pos,kind,value):
+	var merge=null
+	var distance=INF
+	for item in s.loot:
+		if item[1]!=0: continue
+		var d=item[2].distance_to(pos)
+		if d<distance:
+			distance=d
+			merge=item
+	if kind==0 and merge!=null and (distance<1.15 or s.loot.size()>=32):
+		merge[4]+=value
+		return
+	if s.loot.size()>=32: return
+	uid+=1
+	s.loot.append([uid,kind,pos,Vector2.RIGHT.rotated(rng.randf()*TAU)*rng.randf_range(1.4,3.8),value,s.tm])
+
+func pickups(dt):
+	for item in s.loot.duplicate():
+		var age=s.tm-item[5]
+		if age>=(5. if item[1]==0 else 32.):
+			s.loot.erase(item)
+			continue
+		if age<.38:
+			item[2]=slide(item[2]+item[3]*dt*(1.-age))
+			continue
+		var who=null
+		var best=INF
+		for p in s.party.values():
+			if p.hp<=0 or p.offline or (item[1]==1 and p.hp>=p.maxhp): continue
+			var d=p.p.distance_to(item[2])
+			if d<p.magnet and d<best:
+				best=d
+				who=p
+		if who==null: continue
+		if best>.53:
+			item[2]=item[2].move_toward(who.p,dt*(6.+who.magnet))
+			continue
+		if item[1]==0:
+			who.gold+=item[4]
+			fx("number",who.p,"ffd060",1.,.6,Vector2.ZERO,"+"+str(item[4])+" ¤")
+		else: restore(who,who.maxhp*.27,who)
+		fx("pickup",who.p,"ffc140" if item[1]==0 else "68ff91",.63,.24)
+		s.loot.erase(item)
+	if s.room in s.get("saved",{}): s.saved[s.room].loot=s.loot.duplicate()
+
+func credit(m,p,amount):
+	if p==null or amount<=0: return
+	if not m.has("credit"): m.credit={}
+	m.credit[p.slot]=m.credit.get(p.slot,0.)+amount
+
+func wound(m,amount,p,execute=false):
+	if m.hp<=0: return 0.
+	var before=m.hp
+	m.hp=maxf(0,m.hp-amount)
+	if execute and m.k!=5 and m.hp<m.maxhp*.10: m.hp=0.
+	var dealt=before-m.hp
+	if p!=null:
+		p.stats.dealt+=dealt
+		credit(m,p,dealt)
+	if m.hp<=0: reward(m,p)
+	return dealt
+
+func reward(m,killer=null):
 	s.foes.erase(m.id)
 	s.kills+=1
+	var boss=m.k==5
+	if killer!=null:
+		killer.stats.kills+=1
+		if boss: killer.stats.bosses+=1
+		credit(m,killer,.12*m.maxhp)
+		restore(killer,killer.leech,killer)
 	if s.practice:
 		s.next_wave=1.3
 		return
-	var boss=m.k==5
 	fx("burst",m.p,"ff4820",2.5 if boss else 1.0,0.45)
+	var pool=m.get("credit",{})
+	var total=0.
+	for value in pool.values(): total+=value
 	for p in s.party.values():
-		if p.hp<=0 or p.offline: continue
-		p.gold+=55 if boss else rng.randi_range(1,3)
-		p.hp=minf(p.maxhp,p.hp+p.leech)
-		p.xp+=118 if boss else (5 if living()<3 else 3)
-		while p.xp>=p.need:
-			p.xp-=p.need
-			p.lv+=1
-			p.need=40+12*p.lv
-			p.pending+=1
-		if boss: buff(p,RELICS[s.loc-1])
-	if m.k!=5 and (rng.randf()<0.054 or m.captain): s.loot.append(m.p)
+		if total>0 and p.slot in pool:
+			grant(p,(118. if boss else 5.)*(1.+.45*(living()-1))*pool[p.slot]/total)
+		if boss and p.hp>0: buff(p,RELICS[s.loc-1])
+	drop(m.p,0,55 if boss else (9 if m.elite else rng.randi_range(2,5)))
+	if not boss and (rng.randf()<.092 or m.captain): drop(m.p,1,1)
 	if s.foes.is_empty():
 		if not s.reserve.is_empty(): return
 		if s.room!=s.boss and s.wave<s.waves:
@@ -490,7 +599,7 @@ func reward(m):
 		clear_room()
 		if s.room==s.boss:
 			s.unlocked=true
-			notice("Победа   •   "+PERK[RELICS[s.loc-1]][0]+"    +55 монет")
+			notice("Победа   •   "+PERK[RELICS[s.loc-1]][0]+"    •    Монеты у босса")
 		if progress()==9 and s.room!=s.boss: notice("Врата босса открыты")
 
 func damage(m,amount,p=null,proc=true,impact=0.0):
@@ -500,7 +609,7 @@ func damage(m,amount,p=null,proc=true,impact=0.0):
 		return
 	var crit=false
 	if p!=null:
-		amount*=p.power*(1.55 if p.rage>0 else 1.0)
+		amount*=(p.intellect if p.hero==3 else 1.)*p.power*(1.55 if p.rage>0 else 1.0)
 		p.hits+=1
 		crit=rng.randf()<p.crit or 27 in p.items and p.hits%5==0
 		if p.reprisal:
@@ -516,10 +625,11 @@ func damage(m,amount,p=null,proc=true,impact=0.0):
 		if crit:
 			amount*=p.mult
 			if 20 in p.items: zone(s.party.find_key(p),"pull",m.p,2.75,.65)
-			if p.hp>0 and p.items.has(13): p.hp=minf(p.maxhp,p.hp+2*p.items[13])
+			if p.hp>0 and p.items.has(13): restore(p,1.,p)
 		if p.items.has(10):
 			m.poison=2.5
-			m.dot=4.0*p.items[10]
+			m.dot=4.0*mini(2,p.items[10])*p.intellect
+			m.dot_owner=p.slot
 		if p.act==0 and 30 in p.items and m.marked<=0:
 			m.marked=2.3
 			m.source=-1
@@ -553,20 +663,24 @@ func damage(m,amount,p=null,proc=true,impact=0.0):
 		if crit: fx("critical",m.p,"ffe9a3",1.25,.18)
 	if m.k==5 and s.loc==1 and p!=null and m.tier<3:
 		amount=minf(amount,maxf(0,m.hp-m.maxhp*(.675 if m.tier==1 else .315)))
-	m.hp-=amount
-	if p!=null and 21 in p.items and m.k!=5 and m.hp<m.maxhp*.14: m.hp=0.
+	amount=wound(m,amount,p,p!=null and 21 in p.items)
 	m.flash=0.13
 	fx("number",m.p,"ffcc39" if crit else "ffebda",1.0,0.52,Vector2.ZERO,str(ceili(amount)))
 	if m.hp<=0:
-		if p!=null and p.hero==1 and (p.act==3 or p.combo==0): p.cd[2]=0.0
-		reward(m)
+		if p!=null and p.hero==1 and (p.act==3 or p.combo==0): p.cd[2]*=.48
 		if p!=null and proc: Relics.on_kill(self,m,p)
 	if crit and proc and p.items.has(11):
 		fx("ring",m.p,"8fdfff",2.4)
 		for other in s.foes.values():
-			if other!=m and other.p.distance_to(m.p)<2.4: damage(other,amount*0.45*p.items[11])
+			if other!=m and other.p.distance_to(m.p)<2.4: splash(other,minf(amount*.26,42.)*p.intellect,p)
 
-func hurt(p,amount,attacker):
+func splash(m,amount,p):
+	if m.hp<=0 or m.seal in s.foes: return
+	var actual=wound(m,amount,p)
+	m.flash=.13
+	fx("number",m.p,"c496ff",1.,.46,Vector2.ZERO,str(ceili(actual)))
+
+func hurt(p,amount,attacker,magic=false):
 	if p.offline or p.inv>0 or p.rage>0 or p.hp<=0: return
 	if p.parry>0:
 		if s.foes.has(attacker): damage(s.foes[attacker],amount*4,p)
@@ -577,9 +691,11 @@ func hurt(p,amount,attacker):
 		fx("burst",p.p,"fff3bd",1.8)
 		return
 	if amount>=22 and p.windup<=0 and p.dash<=0: p.stagger=.18
-	p.hp=maxf(0,p.hp-amount*p.guard*(1+0.046*depth()))
+	var taken=minf(p.hp,amount*maxf(.45,p.ward if magic else p.guard)*(1+0.046*depth()))
+	p.hp-=taken
+	p.stats.taken+=taken
 	p.inv=0.42
-	if 34 in p.items: p.cd[4]=maxf(0,p.cd[4]-amount*.28)
+	if 34 in p.items: p.cd[4]=maxf(0,p.cd[4]-taken*.11)
 	if 28 in p.items:
 		area(p,p.p,2.62,36.,.18)
 		fx("ring",p.p,"ff6022",2.62)
@@ -592,6 +708,7 @@ func hurt(p,amount,attacker):
 	p.flash=0.2
 	fx("burst",p.p,"ff2335")
 	if p.hp<=0:
+		p.stats.deaths+=1
 		p.store=false
 		p.queued=-1
 		p.windup=0.
@@ -622,13 +739,15 @@ func command(id,what,i=0):
 		p.picks=[]
 		offer(p)
 		return
-	if not p.picks.is_empty(): return
 	if what=="buy" and p.store and s.room==s.shop:
 		if i<0:
 			var fallen=s.party.get(-i)
-			if fallen!=null and fallen.hp<=0 and p.gold>=35:
+			if fallen!=null and fallen.hp<=0 and not fallen.offline and p.gold>=35:
 				p.gold-=35
 				fallen.hp=fallen.maxhp*0.6
+				p.stats.revives+=1
+				p.stats.healed+=fallen.hp
+				grant(p,14.)
 				fallen.p=slide(p.p+Vector2.RIGHT)
 				fallen.inv=1.8
 				fallen.store=false
@@ -658,7 +777,7 @@ func pass_gate():
 	for id in s.party:
 		var p=s.party[id]
 		if p.hp<=0 or p.offline: continue
-		if p.store or not p.picks.is_empty(): return
+		if p.store: return
 		group.append(id)
 	if group.is_empty(): return
 	if s.room==s.boss and s.portal and group.all(func(id): return s.party[id].p.distance_to(RETURN)<1.76):
@@ -697,16 +816,20 @@ func pass_gate():
 			enter(n,d)
 			return
 
-func shoot(owner,pos,dir,speed,amount,c,pierce=false,hostile=false):
+func shoot(owner,pos,dir,speed,amount,c,pierce=false,hostile=false,style=0,wait=0.):
+	if s.shots.size()>=108: return
 	uid+=1
-	s.shots.append({id=uid,owner=owner,p=pos,v=dir*speed,dmg=amount,c=c,pierce=pierce,enemy=hostile,hit=[],life=2.2})
+	if not hostile and owner in s.party: speed*=s.party[owner].missile
+	s.shots.append({id=uid,owner=owner,p=pos,v=dir*speed,dmg=amount,c=c,pierce=pierce,enemy=hostile,hit=[],life=2.2,style=style,delay=wait})
 
 func area(p,pos,r,amount,stun=0.0,angle=-1.1,impact=0.0):
 	breakable(pos,r)
 	for m in s.foes.values():
 		var v=m.p-pos
 		if v.length()<r+(0.5 if m.k==5 else 0.0) and (v.length()<0.65 or v.normalized().dot(p.dir)>angle):
-			if m.k!=5: m.stun=maxf(m.stun,stun)
+			if m.k!=5:
+				credit(m,p,maxf(0.,stun-m.stun)*8.)
+				m.stun=maxf(m.stun,stun)
 			damage(m,amount,p,true,impact)
 
 func zone(id,k,pos,r,t):
@@ -874,11 +997,7 @@ func step_player(id,p,dt):
 	var move=inp.move
 	var aim=inp.aim
 	var mask=inp.mask
-	if not p.picks.is_empty():
-		p.charge=0.0
-		mask=0
-		move=Vector2.ZERO
-		p.queued=-1
+	offer(p)
 	p.buffer-=dt
 	if p.buffer<=0: p.queued=-1
 	for key in [2,4,3,1,0]:
@@ -943,11 +1062,6 @@ func step_player(id,p,dt):
 		elif a>=0 and p.cd[a]<=0:
 			p.queued=-1
 			cast(id,p,a,aim,move)
-	for v in s.loot.duplicate():
-		if p.p.distance_to(v)<1.0:
-			heal(0.27)
-			s.loot.erase(v)
-			if s.saved.has(s.room): s.saved[s.room].loot=s.loot.duplicate()
 
 func step_zones(dt):
 	for z in s.zones.duplicate():
@@ -955,7 +1069,7 @@ func step_zones(dt):
 			z.life-=dt
 			if z.life<=0:
 				for ally in s.party.values():
-					if ally.p.distance_to(z.p)<z.r: hurt(ally,16,z.owner)
+					if ally.p.distance_to(z.p)<z.r: hurt(ally,16,z.owner,true)
 				fx("smash",z.p,"ff4229",z.r,.42)
 				s.zones.erase(z)
 			continue
@@ -969,6 +1083,7 @@ func step_zones(dt):
 		if z.k=="pull":
 			for m in s.foes.values():
 				if m.k!=5 and m.p.distance_to(z.p)<z.r:
+					credit(m,p,5.*dt)
 					var pull=1.5+9.3*smoothstep(.0,.85,1.-z.life/z.duration)
 					m.p=slide(m.p.move_toward(z.p,dt*pull))
 		if z.tick<=0:
@@ -1007,15 +1122,40 @@ func step_zones(dt):
 
 func step_shots(dt):
 	for b in s.shots.duplicate():
+		if b.delay>0:
+			b.delay-=dt
+			continue
+		var age=2.2-b.life
+		match b.style:
+			1:
+				var prey=nearest(b.p)
+				if prey!=null and age<.87:
+					b.v=b.v.rotated(clampf(b.v.angle_to(prey.p-b.p),-dt*1.14,dt*1.14))
+			2: b.v=b.v.limit_length(11.)*(1.+dt*.42)
+			3: b.v=b.v.rotated(dt*4.6*cos(age*10.))
+			4:
+				if age>.54:
+					for k in [-1,1]: shoot(b.owner,b.p,b.v.normalized().rotated(k*.43),7.,b.dmg*.75,b.c,false,true)
+					b.style=0
 		b.p+=b.v*dt
 		b.life-=dt
-		if limit(b.p)!=b.p: b.life=0
+		# Only the outer bounds and solid pillars stop flight, never a floor seam.
+		if absf(b.p.x)>s.half.x or absf(b.p.y)>s.half.y:
+			if b.style==5:
+				if absf(b.p.x)>s.half.x: b.v.x*=-1
+				if absf(b.p.y)>s.half.y: b.v.y*=-1
+				b.p=b.p.clamp(-s.half,s.half)
+				b.style=0
+			else: b.life=0
 		for v in s.rocks:
-			if b.p.distance_to(v)<0.6: b.life=0
+			if b.p.distance_to(v)<.65: b.life=0
+		if b.life<=0:
+			s.shots.erase(b)
+			continue
 		if b.enemy:
 			for p in s.party.values():
-				if p.hp>0 and not p.offline and b.p.distance_to(p.p)<0.56:
-					hurt(p,b.dmg,b.owner)
+				if p.hp>0 and not p.offline and b.p.distance_to(p.p)<.65:
+					hurt(p,b.dmg,b.owner,true)
 					b.life=0
 					break
 		elif s.party.has(b.owner) and s.party[b.owner].hp>0:
@@ -1053,9 +1193,8 @@ func enemy(m,dt):
 	m.walk=false
 	if m.poison>0 and not s.foes.has(m.seal):
 		m.poison-=dt
-		m.hp-=m.dot*dt
+		wound(m,m.dot*dt,s.party.get(m.get("dot_owner",0)))
 		if m.hp<=0:
-			reward(m)
 			return
 	if not s.practice or not s.passive: Director.act(self,m,dt)
 
@@ -1080,6 +1219,7 @@ func tick(dt):
 	step_zones(dt)
 	advance_rays(dt)
 	step_shots(dt)
+	pickups(dt)
 	for m in s.foes.values():
 		if m.hp>0: enemy(m,dt)
 	if s.practice:

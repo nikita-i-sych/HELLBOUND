@@ -37,6 +37,7 @@ func play(count,seed_value,whole=false):
 			if last!=s.serial:
 				last=s.serial
 				history.append(str(s.kind)+"@"+str(int(s.tm)))
+				if s.room==s.boss: print("BOSS hp ",s.party.values().map(func(p): return int(p.hp)))
 				if whole and s.room==0: print("WORLD ",s.world," location ",s.loc," t ",s.tm," kills ",s.kills," alive ",g.living())
 			if s.room in s.done and was!=s.serial:
 				door=path(g)
@@ -67,13 +68,17 @@ func play(count,seed_value,whole=false):
 						move=p.p.direction_to(aim)
 						mask=4
 					if id==1 and d<3.1 and p.cd[1]<=0 and p.charge<.78 and p.cd[3]>.3: mask=2
+					for item in s.loot:
+						if item[1]==1 and p.hp<p.maxhp*.70 and p.p.distance_to(item[2])<5.:
+							move=g.Director.route(g,walker,item[2])
+							break
 				elif s.room in s.done:
 					if door>=0: aim=g.gate_pos(door)
 					elif not s.portal: aim=Vector2(0,4)
 					move=g.Director.route(g,walker,aim)
 				else:
 					for v in s.loot:
-						if p.hp<p.maxhp and p.p.distance_to(v)<5.: move=p.p.direction_to(v)
+						if v[1]==1 and p.hp<p.maxhp and p.p.distance_to(v[2])<5.: move=p.p.direction_to(v[2])
 				g.inputs[id]={aim=aim,move=move,mask=mask}
 		g.tick(1./60)
 	if whole:
